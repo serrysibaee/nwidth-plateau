@@ -3,11 +3,13 @@
 
     python scripts/sweep.py configs/sweeps/core.yaml > manifest.txt
     python scripts/sweep.py configs/sweeps/core.yaml --dry-run
+    python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup > stage1.txt
 
 The resolved configs go to $NW_ROOT/sweeps/<name>/configs/. Each manifest line is one
 `python -m nwidth.train --config ... --seed ...` command. --dry-run prints the manifest
 without writing anything. Both print the number of runs and the estimated GPU-hours
-(from each block's est_minutes) to stderr.
+(from each block's est_minutes) to stderr. --blocks keeps only the named blocks; a run that
+an earlier block of the YAML already has is listed under that block only.
 
 A sweep has a name, optional `defaults` (merged into every run), optional `task_params`
 (task overrides: "*" for all tasks, or by task name) and a list of blocks. Each block
@@ -77,11 +79,18 @@ def main(argv=None) -> list[str]:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("sweep")
     ap.add_argument("--dry-run", action="store_true", help="print the manifest and the estimate, write nothing")
+    ap.add_argument("--blocks", help="comma-separated block names to keep (default: every block)")
     args = ap.parse_args(argv)
     sweep = load_yaml(args.sweep)
+    keep = set(args.blocks.split(",")) if args.blocks else None
+    unknown = keep - {b["name"] for b in sweep["blocks"]} if keep else set()
+    if unknown:
+        ap.error(f"no block named {', '.join(sorted(unknown))} in {args.sweep}")
     out_dir = paths.sweeps_dir() / sweep["name"] / "configs"
     lines, minutes, per_block = [], 0.0, {}
     for cfg, seed, block, est in expand(sweep):
+        if keep and block not in keep:
+            continue
         rid = run_id(cfg, seed)
         path = out_dir / f"{rid}.yaml"
         if not args.dry_run:

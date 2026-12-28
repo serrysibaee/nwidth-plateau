@@ -28,6 +28,16 @@ def test_core_and_minimum_sweeps_expand():
         assert any("pcanet" in line for line in lines) and any("deeponet" in line for line in lines)
 
 
+def test_sweep_blocks_split_the_manifest():
+    path = str(REPO / "configs/sweeps/minimum.yaml")
+    every = sweep.main([path, "--dry-run"])
+    stage1 = sweep.main([path, "--dry-run", "--blocks", "width,mup"])
+    stage2 = sweep.main([path, "--dry-run", "--blocks", "depth"])
+    assert len(stage1) == 840 + 210 and sorted(stage1 + stage2) == sorted(every)
+    with pytest.raises(SystemExit):
+        sweep.main([path, "--dry-run", "--blocks", "nosuchblock"])
+
+
 def test_sweep_configs_reproduce_run_ids(tmp_path):
     from nwidth.config import load_yaml, resolve, run_id
 
