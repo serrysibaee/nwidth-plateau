@@ -1,0 +1,7 @@
+name: pcanet
+width: 128              # MLP hidden size
+depth: 3                # MLP hidden layers
+r_in: null              # null: every input principal direction (up to the numerical rank, at most r_in_max)
+r_in_max: 1024
+r_out: 32               # output POD rank
+ridge: 1.0e-3           # ridge penalty on the MLP weight matrices (more input directions than cases at small D)

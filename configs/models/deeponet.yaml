@@ -1,0 +1,5 @@
+name: deeponet
+width: 64               # trunk functions p
+depth: 3                # hidden layers in branch and trunk
+hidden: 128
+sensor_stride: 1

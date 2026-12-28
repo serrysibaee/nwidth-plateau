@@ -1,0 +1,23 @@
+# Filled in under every run config (configs/<run>.yaml or a sweep's resolved configs).
+sweep: adhoc            # runs go to $NW_ROOT/runs/<sweep>/
+data:
+  D: 256                # number of training cases
+train:
+  steps: 5000
+  batch_size: 32
+  lr: 1.0e-3
+  weight_decay: 0.0
+  warmup_frac: 0.05     # linear warm-up, then cosine to zero
+  grad_clip: 1.0
+  budget: steps         # steps | compute (then train.flops sets the number of steps)
+  flops: null
+  eval_every: 250       # train and validation error are logged at every evaluation
+  ckpt_every: 1000
+  n_train_eval: 1024    # training cases used for the logged training error
+  param: sp             # sp | mup
+  depth_mup: false      # Depth-muP (needs param: mup)
+  base_width: 32        # muP base width
+  base_depth: 2         # Depth-muP base depth
+  amp: bf16             # bf16 | none; only used on CUDA
+  compile: true         # torch.compile; only used on CUDA
+  device: auto

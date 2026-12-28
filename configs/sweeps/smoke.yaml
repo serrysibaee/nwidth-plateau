@@ -1,0 +1,21 @@
+# A very small end-to-end check that runs on a laptop CPU in a few minutes.
+# Small grids and pools: the numbers show the pipeline works, not the science.
+name: smoke
+task_params:
+  "*": {n_x: 128, pool: 1024, n_val: 128, n_test: 128}
+defaults:
+  train: {steps: 400, batch_size: 32, lr: 1.0e-3, eval_every: 100, ckpt_every: 200}
+blocks:
+  - name: width
+    tasks: [heat1d, step_adv1d]
+    models: [pcanet, deeponet, fno, transformer]
+    model_overrides:
+      pcanet: {model.depth: 2}
+      deeponet: {model.depth: 3}
+      fno: {model.depth: 4, model.modes: 16}
+      transformer: {model.depth: 2, model.patch: 8}
+    grid:
+      model.width: [16, 64]
+      data.D: [64, 512]
+    seeds: [0]
+    est_minutes: 0.2

@@ -1,0 +1,13 @@
+name: burgers1d
+kind: pdebench
+pde: burgers1d
+notes: PDEBench 1D Burgers. Nu 0.001 forms shocks (slow n-width decay); Nu 1.0 is smooth.
+params: [0.001]
+t_index: -1
+stride: 1
+pool: 9000
+n_val: 500
+n_test: 500
+data_seed: 0
+D_grid: [100, 300, 1000, 3000, 9000]
+expected_decay: slow_shocks

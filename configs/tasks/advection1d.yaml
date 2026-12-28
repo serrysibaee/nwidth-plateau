@@ -1,0 +1,13 @@
+name: advection1d
+kind: pdebench
+pde: advection1d
+notes: PDEBench 1D advection, smooth initial data. One file per speed beta; list several in params to vary the speed.
+params: [1.0]           # beta values, one file each
+t_index: -1             # output time index (input is t = 0)
+stride: 1               # 1,024 points
+pool: 9000
+n_val: 500
+n_test: 500
+data_seed: 0
+D_grid: [100, 300, 1000, 3000, 9000]
+expected_decay: algebraic_fast

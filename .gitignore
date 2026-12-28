@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+# data, runs and predictions live under $NW_ROOT, outside the repo
+nw_root/
+*.npz
+*.pt

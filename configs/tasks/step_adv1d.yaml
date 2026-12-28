@@ -1,0 +1,14 @@
+name: step_adv1d
+kind: generated
+generator: step_adv1d
+notes: 1D advection of a top-hat (two steps), exact solution; random start position and speed
+n_x: 256
+speed: [0.5, 1.5]
+T: 1.0
+step_width: 0.5
+pool: 16384
+n_val: 512
+n_test: 512
+data_seed: 0
+D_grid: [64, 256, 1024, 4096, 16384]
+expected_decay: algebraic_half

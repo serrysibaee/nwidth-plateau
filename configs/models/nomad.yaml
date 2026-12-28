@@ -1,0 +1,4 @@
+name: nomad
+width: 128              # hidden size of branch and decoder
+depth: 3
+latent: 8               # nonlinear latent size

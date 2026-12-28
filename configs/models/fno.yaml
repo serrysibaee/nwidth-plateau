@@ -1,0 +1,6 @@
+name: fno
+width: 64               # channels
+depth: 4                # Fourier layers
+modes: 16               # kept frequencies per axis
+proj_hidden: 128
+residual: false         # true for Depth-muP

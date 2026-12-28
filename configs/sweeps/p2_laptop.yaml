@@ -1,0 +1,23 @@
+# The laptop P2 comparison: the small test's tasks, models, widths and data sizes, trained
+# for 2,000 steps instead of 400 so that the networks are closer to converged. Freeze the
+# predictions first (python scripts/predict.py --sweep configs/sweeps/p2_laptop.yaml), then
+# run this and check P2: python scripts/summarize.py p2_laptop --predictions <that file>.
+name: p2_laptop
+task_params:
+  "*": {n_x: 128, pool: 1024, n_val: 128, n_test: 128}
+defaults:
+  train: {steps: 2000, batch_size: 32, lr: 1.0e-3, eval_every: 250, ckpt_every: 500}
+blocks:
+  - name: width
+    tasks: [heat1d, step_adv1d]
+    models: [pcanet, deeponet, fno, transformer]
+    model_overrides:
+      pcanet: {model.depth: 2}
+      deeponet: {model.depth: 3}
+      fno: {model.depth: 4, model.modes: 16}
+      transformer: {model.depth: 2, model.patch: 8}
+    grid:
+      model.width: [16, 64]
+      data.D: [64, 512]
+    seeds: [0]
+    est_minutes: 1

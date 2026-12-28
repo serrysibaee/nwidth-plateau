@@ -1,0 +1,6 @@
+name: transformer
+width: 128              # d_model
+depth: 6                # blocks
+patch: 8                # points per patch along each axis
+mlp_ratio: 4
+head_dim: 32            # heads = width / head_dim

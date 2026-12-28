@@ -1,0 +1,432 @@
+{
+ "created": "2026-12-28T09:53:24+00:00",
+ "git_commit": "nogit",
+ "sweep": "p2_laptop.yaml",
+ "runs": "p2_laptop",
+ "seed": 0,
+ "rmax": 256,
+ "mlp_steps": 5000,
+ "candidates": [
+  "knn",
+  "ridge",
+  "ridge_prod",
+  "mlp"
+ ],
+ "prod_powers": [
+  1,
+  2,
+  3
+ ],
+ "old_predictions": {
+  "file": "predictions_2026-12-23_laptop.json",
+  "created": "2026-12-23T11:51:24+00:00",
+  "sha256": "32f3f2e582af3d0947b362399f55989e4117ba2e8a3fa50b3724599b38e3b785"
+ },
+ "baseline": {
+  "heat1d": [
+   {
+    "D": 64,
+    "regressor": "ridge_prod",
+    "r_star": 12,
+    "r_star_by_tol": {
+     "0.01": 14,
+     "0.02": 12,
+     "0.05": 12
+    },
+    "e_reg_at_r_star": 0.00041786605736091796,
+    "e_proj_at_r_star": 7.905140304796389e-05,
+    "inner_min_e_reg": {
+     "knn": 0.40275858303032636,
+     "ridge": 0.010142075608914673,
+     "ridge_prod": 0.0005618639035657804,
+     "mlp": 0.003914977838172203
+    },
+    "min_e_reg_other_regressors_report_only": {
+     "knn": 0.2634409991266327,
+     "ridge": 0.012228273284668599,
+     "ridge_prod": 0.00041170264326888077,
+     "mlp": 0.0042641375182879675
+    }
+   },
+   {
+    "D": 512,
+    "regressor": "ridge_prod",
+    "r_star": 21,
+    "r_star_by_tol": {
+     "0.01": 22,
+     "0.02": 21,
+     "0.05": 20
+    },
+    "e_reg_at_r_star": 8.701405940423811e-06,
+    "e_proj_at_r_star": 2.6579136902754354e-07,
+    "inner_min_e_reg": {
+     "knn": 0.08772682841002816,
+     "ridge": 0.007987444367348231,
+     "ridge_prod": 7.483050801072645e-06,
+     "mlp": 0.00015936767970359844
+    },
+    "min_e_reg_other_regressors_report_only": {
+     "knn": 0.09347113273790088,
+     "ridge": 0.010155859225895677,
+     "ridge_prod": 8.599679132688784e-06,
+     "mlp": 0.00023336292707394228
+    }
+   }
+  ],
+  "step_adv1d": [
+   {
+    "D": 64,
+    "regressor": "ridge_prod",
+    "r_star": 3,
+    "r_star_by_tol": {
+     "0.01": 3,
+     "0.02": 3,
+     "0.05": 3
+    },
+    "e_reg_at_r_star": 0.20319557806723082,
+    "e_proj_at_r_star": 0.09385159100480837,
+    "inner_min_e_reg": {
+     "knn": 0.21852671370035845,
+     "ridge": 0.523441809482212,
+     "ridge_prod": 0.13761873887951628,
+     "mlp": 0.5363332247987861
+    },
+    "min_e_reg_other_regressors_report_only": {
+     "knn": 0.19194276487613865,
+     "ridge": 0.5021105892170546,
+     "ridge_prod": 0.20319557806723082,
+     "mlp": 0.5133004466612192
+    }
+   },
+   {
+    "D": 512,
+    "regressor": "mlp",
+    "r_star": 3,
+    "r_star_by_tol": {
+     "0.01": 3,
+     "0.02": 3,
+     "0.05": 3
+    },
+    "e_reg_at_r_star": 0.09369661770499337,
+    "e_proj_at_r_star": 0.09044117471979611,
+    "inner_min_e_reg": {
+     "knn": 0.09649686078570208,
+     "ridge": 0.5046563910409056,
+     "ridge_prod": 0.1167386272756442,
+     "mlp": 0.09649309121814113
+    },
+    "min_e_reg_other_regressors_report_only": {
+     "knn": 0.08088423396221185,
+     "ridge": 0.4910140178825905,
+     "ridge_prod": 0.11077669036545836,
+     "mlp": 0.09369661770499337
+    }
+   }
+  ]
+ },
+ "exact_feature_check": {
+  "heat1d": {
+   "64": {
+    "r_star": 21,
+    "e_reg_at_r_star": 3.7964832986894136e-07,
+    "e_proj_at_r_star": 3.7962292626025694e-07,
+    "min_e_reg": 3.7964832986894136e-07
+   },
+   "512": {
+    "r_star": 30,
+    "e_reg_at_r_star": 5.663349793785562e-10,
+    "e_proj_at_r_star": 4.725492628529346e-10,
+    "min_e_reg": 5.663107184889468e-10
+   }
+  }
+ },
+ "models": [
+  {
+   "task": "heat1d",
+   "D": 64,
+   "model": "deeponet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 3,
+   "val_err": 0.03378972370601055,
+   "old_reference": 0.004286646696060503,
+   "beats_old_by": 0.12686243703431024,
+   "new_reference": 0.00041786605736091796,
+   "beats_new_by": 0.012366660970553823,
+   "verdict_new": "P2 not met: above 1.5x",
+   "exact_feature_reference": 3.7964832986894136e-07,
+   "beats_exact_by": 1.1235615099196836e-05
+  },
+  {
+   "task": "heat1d",
+   "D": 64,
+   "model": "fno",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 4,
+   "val_err": 0.000330604708793108,
+   "old_reference": 0.004286646696060503,
+   "beats_old_by": 12.966078770351336,
+   "new_reference": 0.00041786605736091796,
+   "beats_new_by": 1.2639446633605513,
+   "verdict_new": "does not beat the baseline by more than 2x",
+   "exact_feature_reference": 3.7964832986894136e-07,
+   "beats_exact_by": 0.0011483451982727954
+  },
+  {
+   "task": "heat1d",
+   "D": 64,
+   "model": "pcanet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.013543191319019232,
+   "old_reference": 0.004286646696060503,
+   "beats_old_by": 0.3165167348733085,
+   "new_reference": 0.00041786605736091796,
+   "beats_new_by": 0.030854327279131937,
+   "verdict_new": "P2 not met: above 1.5x",
+   "exact_feature_reference": 3.7964832986894136e-07,
+   "beats_exact_by": 2.8032412813646543e-05
+  },
+  {
+   "task": "heat1d",
+   "D": 64,
+   "model": "transformer",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.016592243811355645,
+   "old_reference": 0.004286646696060503,
+   "beats_old_by": 0.2583524413453197,
+   "new_reference": 0.00041786605736091796,
+   "beats_new_by": 0.025184421233910063,
+   "verdict_new": "does not beat the baseline by more than 2x",
+   "exact_feature_reference": 3.7964832986894136e-07,
+   "beats_exact_by": 2.288107227601803e-05
+  },
+  {
+   "task": "heat1d",
+   "D": 512,
+   "model": "deeponet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 3,
+   "val_err": 0.015175830852288075,
+   "old_reference": 0.00023488672172953287,
+   "beats_old_by": 0.015477684485005892,
+   "new_reference": 8.701405940423811e-06,
+   "beats_new_by": 0.0005733726228974074,
+   "verdict_new": "P2 not met: above 1.5x",
+   "exact_feature_reference": 5.663349793785562e-10,
+   "beats_exact_by": 3.731821900829695e-08
+  },
+  {
+   "task": "heat1d",
+   "D": 512,
+   "model": "fno",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 4,
+   "val_err": 1.9734556409023413e-05,
+   "old_reference": 0.00023488672172953287,
+   "beats_old_by": 11.902305623760231,
+   "new_reference": 8.701405940423811e-06,
+   "beats_new_by": 0.4409222969129008,
+   "verdict_new": "does not beat the baseline by more than 2x",
+   "exact_feature_reference": 5.663349793785562e-10,
+   "beats_exact_by": 2.8697629054363015e-05
+  },
+  {
+   "task": "heat1d",
+   "D": 512,
+   "model": "pcanet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.01153144524962578,
+   "old_reference": 0.00023488672172953287,
+   "beats_old_by": 0.020369235307877428,
+   "new_reference": 8.701405940423811e-06,
+   "beats_new_by": 0.000754580692364315,
+   "verdict_new": "P2 not met: above 1.5x",
+   "exact_feature_reference": 5.663349793785562e-10,
+   "beats_exact_by": 4.911222896340205e-08
+  },
+  {
+   "task": "heat1d",
+   "D": 512,
+   "model": "transformer",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.0029985271211428206,
+   "old_reference": 0.00023488672172953287,
+   "beats_old_by": 0.07833403275672594,
+   "new_reference": 8.701405940423811e-06,
+   "beats_new_by": 0.0029018933592661546,
+   "verdict_new": "does not beat the baseline by more than 2x",
+   "exact_feature_reference": 5.663349793785562e-10,
+   "beats_exact_by": 1.8887105452049752e-07
+  },
+  {
+   "task": "step_adv1d",
+   "D": 64,
+   "model": "deeponet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 3,
+   "val_err": 0.13654394314056467,
+   "old_reference": 0.1931959789218369,
+   "beats_old_by": 1.4148996614441696,
+   "new_reference": 0.20319557806723082,
+   "beats_new_by": 1.488133222123605,
+   "verdict_new": "P2 holds: within 1.5x",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 64,
+   "model": "fno",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 4,
+   "val_err": 0.07022456575994458,
+   "old_reference": 0.1931959789218369,
+   "beats_old_by": 2.7511167471260327,
+   "new_reference": 0.20319557806723082,
+   "beats_new_by": 2.8935113498862193,
+   "verdict_new": "nonlinear reconstruction: P2 for linear decoders only",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 64,
+   "model": "pcanet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.5312103353005981,
+   "old_reference": 0.1931959789218369,
+   "beats_old_by": 0.36369017333315307,
+   "new_reference": 0.20319557806723082,
+   "beats_new_by": 0.38251435366416153,
+   "verdict_new": "P2 not met: above 1.5x",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 64,
+   "model": "transformer",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.11924153143528253,
+   "old_reference": 0.1931959789218369,
+   "beats_old_by": 1.620207125792347,
+   "new_reference": 0.20319557806723082,
+   "beats_new_by": 1.7040671620148868,
+   "verdict_new": "does not beat the baseline by more than 2x",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 512,
+   "model": "deeponet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 3,
+   "val_err": 0.04697336825214147,
+   "old_reference": 0.09369661770499337,
+   "beats_old_by": 1.9946753062725457,
+   "new_reference": 0.09369661770499337,
+   "beats_new_by": 1.9946753062725457,
+   "verdict_new": "P2 not met: beats the baseline by 1.5-2x (short of the 2x failure line)",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 512,
+   "model": "fno",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 4,
+   "val_err": 0.00029664190102312264,
+   "old_reference": 0.09369661770499337,
+   "beats_old_by": 315.8576633369468,
+   "new_reference": 0.09369661770499337,
+   "beats_new_by": 315.8576633369468,
+   "verdict_new": "nonlinear reconstruction: P2 for linear decoders only",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 512,
+   "model": "pcanet",
+   "decoder": "linear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.12395700371246568,
+   "old_reference": 0.09369661770499337,
+   "beats_old_by": 0.7558799817583104,
+   "new_reference": 0.09369661770499337,
+   "beats_new_by": 0.7558799817583104,
+   "verdict_new": "P2 holds: within 1.5x",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  },
+  {
+   "task": "step_adv1d",
+   "D": 512,
+   "model": "transformer",
+   "decoder": "nonlinear",
+   "width": 64,
+   "depth": 2,
+   "val_err": 0.024352763953985126,
+   "old_reference": 0.09369661770499337,
+   "beats_old_by": 3.84747365358751,
+   "new_reference": 0.09369661770499337,
+   "beats_new_by": 3.84747365358751,
+   "verdict_new": "nonlinear reconstruction: P2 for linear decoders only",
+   "exact_feature_reference": null,
+   "beats_exact_by": null
+  }
+ ],
+ "heat1d_control_largest_factor": {
+  "64": {
+   "beats_old_by": {
+    "model": "fno",
+    "factor": 12.966078770351336
+   },
+   "beats_new_by": {
+    "model": "fno",
+    "factor": 1.2639446633605513
+   },
+   "beats_exact_by": {
+    "model": "fno",
+    "factor": 0.0011483451982727954
+   }
+  },
+  "512": {
+   "beats_old_by": {
+    "model": "fno",
+    "factor": 11.902305623760231
+   },
+   "beats_new_by": {
+    "model": "fno",
+    "factor": 0.4409222969129008
+   },
+   "beats_exact_by": {
+    "model": "fno",
+    "factor": 2.8697629054363015e-05
+   }
+  }
+ },
+ "sha256": "8ccee36163f9ad6314039572e7edc3194868b39cbafbde4bfbe61859d497fce4"
+}

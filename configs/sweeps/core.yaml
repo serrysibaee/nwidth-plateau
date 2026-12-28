@@ -1,0 +1,80 @@
+# Core plan (proposal: about 380 GPU-hours on the 8-GPU server).
+# The depth blocks use a placeholder width of 128: set it to the plateau width found in
+# the width blocks first. The extra seeds at the decisive points (5 instead of 3) are
+# added once those points are known.
+name: core
+defaults:
+  train: {steps: 5000}
+blocks:
+  - name: width_1d
+    tasks: [heat1d, step_adv1d, advection1d, burgers1d]
+    models: [fno, transformer, deeponet, pcanet]
+    model_overrides:
+      fno: {model.depth: 4}
+      transformer: {model.depth: 6}
+      deeponet: {model.depth: 3}
+      pcanet: {model.depth: 3}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: from_task
+    seeds: [0, 1, 2]
+    est_minutes: 4
+  - name: depth_1d
+    tasks: [heat1d, step_adv1d, advection1d, burgers1d]
+    models: [fno, transformer, deeponet]
+    model_overrides:
+      fno: {model.width: 128}
+      transformer: {model.width: 128}
+      deeponet: {model.width: 128}
+    grid:
+      model.depth: [2, 4, 8, 16, 32]
+      data.D: from_task
+    seeds: [0, 1, 2]
+    est_minutes: 4
+  - name: width_2d
+    tasks: [darcy2d, swe2d]
+    models: [fno, transformer]
+    model_overrides:
+      fno: {model.depth: 4, model.modes: 12}
+      transformer: {model.depth: 6}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: from_task
+    seeds: [0, 1, 2]
+    est_minutes: 15
+  - name: depth_2d
+    tasks: [darcy2d, swe2d]
+    models: [fno, transformer]
+    model_overrides:
+      fno: {model.width: 128, model.modes: 12}
+      transformer: {model.width: 128}
+    grid:
+      model.depth: [2, 4, 8, 16, 32]
+      data.D: from_task
+    seeds: [0, 1, 2]
+    est_minutes: 15
+  - name: mup_width
+    tasks: [heat1d, step_adv1d]
+    models: [fno, transformer]
+    defaults:
+      train: {param: mup, base_width: 32}
+    model_overrides:
+      fno: {model.depth: 4}
+      transformer: {model.depth: 6}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: from_task
+    seeds: [0, 1, 2]
+    est_minutes: 8
+  - name: lr_grid
+    tasks: [heat1d, step_adv1d]
+    models: [fno, transformer]
+    model_overrides:
+      fno: {model.depth: 4}
+      transformer: {model.depth: 6}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      train.lr: [3.0e-4, 3.0e-3]   # 1e-3 is in width_1d
+      data.D: [1024]
+    seeds: [0, 1, 2]
+    est_minutes: 8

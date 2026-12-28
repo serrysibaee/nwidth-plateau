@@ -1,0 +1,15 @@
+name: heat1d
+kind: generated
+generator: heat1d
+notes: 1D heat equation, exact Fourier solution; random diffusivity and smooth initial data
+n_x: 256
+kappa: [0.005, 0.05]
+T: 0.1
+n_modes: 32             # Fourier modes in the initial data
+decay: 1.5              # their standard deviation falls like k^-decay
+pool: 16384             # training pool; runs draw D cases from it
+n_val: 512
+n_test: 512
+data_seed: 0
+D_grid: [64, 256, 1024, 4096, 16384]
+expected_decay: exponential

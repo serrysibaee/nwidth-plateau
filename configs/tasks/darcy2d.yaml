@@ -1,0 +1,12 @@
+name: darcy2d
+kind: pdebench
+pde: darcy2d
+notes: PDEBench 2D Darcy flow, 128 x 128; input is the coefficient field
+params: [1.0]
+stride: 1
+pool: 9000
+n_val: 500
+n_test: 500
+data_seed: 0
+D_grid: [100, 300, 1000, 3000, 9000]
+expected_decay: exponential

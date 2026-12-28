@@ -1,0 +1,12 @@
+name: swe2d
+kind: pdebench
+pde: swe2d
+notes: PDEBench 2D shallow water (radial dam break), 128 x 128, 1,000 cases
+t_index: -1
+stride: 1
+pool: 900
+n_val: 50
+n_test: 50
+data_seed: 0
+D_grid: [100, 300, 900]
+expected_decay: medium
