@@ -5,7 +5,7 @@ This is the code for the proposal "Why wider PDE surrogates stop improving". It 
 **Scope:** everything here is the full-size setup that runs on the server, except the last section, "Small test". "Server run" lists exactly what the server runs and what it needs.
 
 ## Environment
-- **Code:** about 2,330 lines of Python and a 78-line launch script. There are 44 tests, and all of them pass on CPU in about 50 s.
+- **Code:** about 2,330 lines of Python and a 78-line launch script. There are 45 tests, and all of them pass on CPU in about 50 s.
 - **Software:** Python 3.13, PyTorch 2.16 (CPU build on the laptop), NumPy 2.5, PyYAML, h5py and pytest (`requirements.txt`).
 - **Laptop environment:** `%USERPROFILE%\.venvs\nwidth`. It is outside OneDrive so it is not synced.
 - **Target machine:** the 8 × A100 server. One environment variable, `NW_ROOT`, sets where data, runs, predictions and logs are stored.
@@ -170,7 +170,7 @@ python -m pytest                                                # tests
 ```
 
 ## Status
-- **Tested on CPU:** all 44 tests pass. The smoke sweep (32 runs, 400 steps) and the p2_laptop sweep (32 runs, 2,000 steps) finished with no failures; relaunching skips finished runs.
+- **Tested on CPU:** all 45 tests pass. The smoke sweep (32 runs, 400 steps) and the p2_laptop sweep (32 runs, 2,000 steps) finished with no failures; relaunching skips finished runs.
 - **Not tested:**
   - the CUDA path (bf16 and compile);
   - the PDEBench readers, because no files have been downloaded;
