@@ -1,4 +1,4 @@
-"""The rules frozen in predictions_2026-12-30_minimum.json: training-length check, P1 slope
+"""The rules frozen in predictions_2026-12-30_minimum_v2.json: training-length check, P1 slope
 reading, P7 at matched steps, depth-block width."""
 import json
 import sys
@@ -113,9 +113,7 @@ def test_steps_check_and_doubling_plan():
     assert abs(checks["deeponet"]["improvement"] - 0.2) < 0.05
     plan = analysis.doubling_plan(rows, list(checks.values()))
     assert [p["model"] for p in plan] == ["deeponet"]
-    for D, d in plan[0]["per_D"].items():
-        start = 16 if d["edge"] == "smallest" else analysis.round_up(d["x_star"], WIDTHS)
-        assert d["values"] == [w for w in WIDTHS if w >= start]
+    assert plan[0]["values"] == WIDTHS and plan[0]["Ds"] == DS  # every width at every D
     # The doubled blocks the plan writes are valid sweep blocks with twice the steps.
     spec_path = REPO / "configs/sweeps/minimum.yaml"
     spec = load_yaml(spec_path)
@@ -125,18 +123,16 @@ def test_steps_check_and_doubling_plan():
     got = [(c["model"]["name"], c["train"]["steps"], c["model"]["width"], c["data"]["D"])
            for c, _, b, _ in sweep.expand(new, dedup=False) if b == names[0]]
     assert names == ["doubled_width_step_adv1d_deeponet"] and {g[:2] for g in got} == {("deeponet", 10000)}
-    want = {(w, D) for D, d in plan[0]["per_D"].items() for w in d["values"]}
-    assert {(g[2], g[3]) for g in got} == want
+    assert {(g[2], g[3]) for g in got} == {(w, D) for w in WIDTHS for D in DS} and len(got) == 7 * 5 * 3
 
 
-def test_doubling_covers_every_width_at_the_smallest_edge():
-    rows = runs(model="pcanet", depth=3, w_star=lambda D: 24.0, noise=0.0)  # only width 16 is above the plateau
-    rows += runs(model="pcanet", depth=3, Ds=[16384], widths=[1024], steps=10000, roles=("steps_check",), scale=0.8)
-    plan = analysis.doubling_plan(rows, analysis.steps_check(rows))
-    assert all(d["edge"] == "smallest" and d["values"] == WIDTHS for d in plan[0]["per_D"].values())
+def test_after_a_doubling_each_curve_has_one_step_count():
+    rows = runs() + runs(steps=10000, roles=("doubled",), scale=0.8)
+    assert {r["steps"] for r in analysis.plateaus(analysis.stage(rows, "after"))} == {"10000"}
+    assert {r["steps"] for r in analysis.plateaus(analysis.stage(rows, "before"))} == {"5000"}
 
 
-def test_depth_check_doubles_from_the_saturating_depth_and_after_is_per_axis():
+def test_depth_check_doubles_every_depth_and_after_is_per_axis():
     width = runs()  # the width block, FNO at depth 4
     depth = runs(axis="depth", width=128, w_star=lambda D: 8.0)  # saturates at depth 8; shares depth 4, w128
     depth = [r for r in depth if r["depth"] != 4]
@@ -146,10 +142,7 @@ def test_depth_check_doubles_from_the_saturating_depth_and_after_is_per_axis():
     c = analysis.steps_check(rows)
     assert len(c) == 1 and c[0]["axis"] == "depth" and c[0]["decision"] == "double"
     plan = analysis.doubling_plan(rows, c)
-    assert set(plan[0]["per_D"]) == set(DS)
-    for D, d in plan[0]["per_D"].items():
-        start = 2 if d["edge"] == "smallest" else analysis.round_up(d["x_star"], DEPTHS)
-        assert d["values"] == [x for x in DEPTHS if x >= start] and 8 in d["values"]
+    assert plan[0]["Ds"] == DS and plan[0]["values"] == DEPTHS  # with depth 4, shared with the width block
     sat = {r["D"]: r for r in analysis.plateaus(analysis.stage(rows, "before", "depth"), "depth")}
     assert set(sat) == set(DS) and all(2 <= r["w_star"] <= 12 for r in sat.values())
     assert sat[16384]["edge"] == "" and 4 < sat[16384]["w_star"] <= 8  # the width curve is not flat at w128 there

@@ -1,4 +1,4 @@
-"""Read a sweep's runs by the rules frozen in predictions_2026-12-30_minimum.json (scripts/predict.py:
+"""Read a sweep's runs by the rules frozen in predictions_2026-12-30_minimum_v2.json (scripts/predict.py:
 TRAINING_LENGTH, P1_READING, DEPTH_WIDTH): plateau widths w*(D), saturating depths, the P1
 slope, P7 at matched step counts, the training-length check and the depth-block width.
 
@@ -250,23 +250,17 @@ def steps_check(rows: list[dict]) -> list[dict]:
 
 
 def doubling_plan(rows: list[dict], checks: list[dict]) -> list[dict]:
-    """For each check that says double: at every D of that model's series along the check's axis,
-    the grid values from the plateau up: from w*(D) (or the saturating depth), fitted to the
-    5,000-step runs and rounded up to the grid; every value when it is at the smallest edge."""
+    """For each check that says double: every grid value along the check's axis, at every D, of
+    that model's main runs, so that the doubled series has one step count."""
     before = stage(rows, "before")
     plan = []
     for c in checks:
         if c["decision"] != "double":
             continue
-        axis = c["axis"]
-        fixed = c["depth"] if axis == "width" else c["width"]
-        by_D = series(before, axis).get((c["task"], c["model"], c["param"], fixed, c["lr"]), {})
-        per_D = {}
-        for D, (xs, _, E) in sorted(by_D.items()):
-            w = hinge_plateau(xs, E.mean(1))
-            start = xs[0] if edge(w, xs) == "smallest" else round_up(w, xs)
-            per_D[D] = {"x_star": w, "edge": edge(w, xs), "values": [x for x in xs if x >= start]}
-        plan.append({**c, "per_D": per_D})
+        axis, other = c["axis"], "depth" if c["axis"] == "width" else "width"
+        mine = [r for r in before if (r["task"], r["model"], r["param"], int(r[other]), float(r["lr"])) ==
+                (c["task"], c["model"], c["param"], c[other], c["lr"])]
+        plan.append({**c, "values": sorted({int(r[axis]) for r in mine}), "Ds": sorted({int(r["D"]) for r in mine})})
     return plan
 
 

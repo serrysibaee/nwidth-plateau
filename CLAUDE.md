@@ -9,7 +9,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **How to report:** short, precise Markdown with tables for numbers, in plain language. Give a recommendation, not a survey of options. Report failures and caveats plainly, with the numbers.
 
 ## Predictions (frozen in `predictions/`, built by `scripts/predict.py`)
-**The file in force is `predictions/predictions_2026-12-30_minimum.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30.
+**The file in force is `predictions/predictions_2026-12-30_minimum_v2.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30. It replaces `predictions_2026-12-30_minimum.json` (same day, before any server run), whose doubling rule covered only the widths from w\* up.
 
 | | Statement | Fails if |
 |---|---|---|
@@ -34,7 +34,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **Training-length check:**
   - For each task and model, the widest width (1,024) at the largest D runs again with 10,000 steps instead of 5,000, 3 seeds (blocks `steps_check`, `steps_check_mup`). The depth block does the same at depth 32 (block `steps_check_depth`).
   - If the median validation error improves by less than 5%, nothing is doubled for that task and model.
-  - If it improves by 5% or more, every width from w\*(D) up (or every depth from the saturating depth up) is rerun with twice the steps, at every D. w\* and the saturating depth come from hinge fits to the 5,000-step runs, rounded up to the grid. At the smallest-edge, everything is rerun. At most one doubling.
+  - If it improves by 5% or more, the whole task and model is rerun with twice the steps: every width (or every depth) at every D, so each curve has a single step count. At most one doubling.
   - Doubled runs are new runs: the learning-rate schedule stretches to the new length.
   - μP and the standard parametrisation are checked on their own.
 - **Verdict stage (chosen 2026-12-30, before any server result):** verdicts are read on "after", where the doubled points take the doubled runs, with "before" (5,000 steps everywhere) next to them.
@@ -83,6 +83,10 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
   - **P1:** the slope from the data, plus the edge exclusion and the bootstrap interval.
   - **Depth width:** one per task and model, at the largest D.
 - **2026-12-30 (supervisor):** the μP block gets its own check; the depth block gets the depth-32 check, with its saturating depth refitted after doubling; verdicts are read on "after" with "before" next to them; P7 is also reported at matched steps.
+- **2026-12-30 (supervisor, later the same day, before stage 1):** a doubling covers every width and every D of that task and model (every depth in the depth block; the same for μP), not only from w\* up. Mixing 5,000 and 10,000 steps in one curve could shift w\*.
+- **2026-12-30 (first server session, before stage 1), two GPU bugs fixed:**
+  - **FNO inverse FFT:** on large inputs (batch × width × n above about 2^19) cuFFT does not ignore the imaginary part of the zero frequency, as the CPU does, and the layer output was 13–20% off. Widths up to 64 were evaluated wrongly, and widths from 128 were also trained that way, which made a false drop in error between 64 and 128. `fno._irfft` sets that part to zero; a test compares CPU and GPU.
+  - **Resume:** `train.py` moved the random state to the GPU, and resuming crashed.
 
 **Laptop evidence for 2026-12-28 (`predictions/evidence_2026-12-28_laptop.json`):**
 
@@ -98,8 +102,10 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **Training-length evidence:** on the 32 p2_laptop runs, a drop of more than 5% over the last quarter of training occurs in 8 runs in validation error and in 18 in training error, most of the difference at D = 64.
 
 ## Current state (2026-12-30)
-- **Laptop (CPU only):** all 56 tests pass. The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
-- **Predictions in force:** `predictions/predictions_2026-12-30_minimum.json` (sha256 starts `c63750b355b6`, made from commit `4878c55`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
+- **Tests:** all 61 pass on the CPU and on an A100 (2 need a GPU).
+- **Server check run (2026-12-30, A100 80 GB, torch 2.11):** the data match the frozen checksums; bf16 and compile change the error by about 1% or less; the μP coordinate check is flat (output slope 0.04 for FNO, 0.07 for the transformer).
+- **Laptop (CPU only):** The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
+- **Predictions in force:** `predictions/predictions_2026-12-30_minimum_v2.json` (sha256 starts `c63750b355b6`, made from commit `4878c55`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
 
 | Task | D = 64 | 256 | 1,024 | 4,096 | 16,384 | Slope of log r* (theory) |
 |---|---|---|---|---|---|---|
@@ -109,15 +115,13 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 | step_adv1d e_reg(r*) | 0.15 | 0.10 | 0.066 | 0.040 | 0.021 | |
 
 - **Never tested:**
-  - the CUDA path (bf16 autocast, `torch.compile`);
   - the PDEBench readers (no files downloaded; core only);
-  - the μP coordinate check (**no script exists yet**);
   - Depth-μP (not used by minimum or core).
-- **Minimum plan:** 1,362 runs, at most about 115 GPU-hours, plus any doubled runs. These are the proposal's per-run estimates, and PCA-Net is overcounted.
-  - Stage 1 (width, mup, steps_check, steps_check_mup): 1,080 runs, about 94 GPU-hours.
-  - Stage 2 (depth, steps_check_depth): 282 runs, about 21 GPU-hours.
-  - A check that fires adds up to 105 runs for that model at twice the cost.
-  - Every run needs at most about 3.1 GB of GPU memory, so `--per-gpu 4`. On 2 GPUs that is about 2.5 days, on 4 GPUs about 1.2 days, before doublings.
+- **Minimum plan:** 1,362 runs, at most about 66 GPU-hours, plus any doubled runs. The per-run minutes are those of the largest model, measured alone on an A100, so this is an upper bound.
+  - Stage 1 (width, mup, steps_check, steps_check_mup): 1,080 runs, at most about 46 GPU-hours.
+  - Stage 2 (depth, steps_check_depth): 282 runs, at most about 20 GPU-hours.
+  - A check that fires adds 105 runs for that model (75 in the depth block) at twice the cost.
+  - Every run needs at most about 3.1 GB of GPU memory, so memory is not the limit. Speed is: 4 at once is almost 4x faster for FNO w128 and the transformer w256, but slower than one at a time for FNO from w512 and the transformer at w1024. Run FNO and transformer runs at w512 and w1024 with `--per-gpu 1`, the rest with `--per-gpu 4`.
 - **Caveat on the check:** with 3 seeds, the 5% line is noisy. In fake data with 2% seed noise, a true 3% gain set off a doubling about one time in four. Report the improvement with the per-seed values when a check is near 5%.
 
 ## Open decisions (ask the user; do not settle them alone)
@@ -139,8 +143,8 @@ git config user.email "$(git log -1 --format=%ae)"   # the GitHub no-reply addre
 ```
 
 **Check run, before anything long. Report the results to the user and wait for a go-ahead.**
-1. `python -m pytest -q`. It takes about 1 minute, and the tests run on CPU.
-2. `python scripts/predict.py --verify predictions/predictions_2026-12-30_minimum.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
+1. `python -m pytest -q`. It takes about 1 minute, and uses a GPU if one is visible.
+2. `python scripts/predict.py --verify predictions/predictions_2026-12-30_minimum_v2.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
 3. **GPU smoke run:**
    ```bash
    python scripts/sweep.py configs/sweeps/smoke.yaml > $NW_ROOT/smoke.txt
@@ -157,7 +161,7 @@ git config user.email "$(git log -1 --format=%ae)"   # the GitHub no-reply addre
    - The runs are FNO, transformer, DeepONet and PCA-Net at w1024, plus FNO at depth 32. Their configs come from `python scripts/sweep.py configs/sweeps/minimum.yaml`, under `$NW_ROOT/sweeps/minimum/configs/`.
    - Read `train_seconds` in `final.json` and scale it to 5,000 steps.
    - Update `est_minutes` in the sweep YAMLs. That field is not in the run ids.
-5. **μP coordinate check:** write `scripts/mup_check.py`. For widths 16–1024, take a few optimiser steps with `train.param: mup` and with `sp`. Use forward hooks to record the RMS of each layer's output. Under μP it should stay roughly flat in width; under SP the output layer grows. Do this for FNO and the transformer, add a test, and commit. If the check fails, tell the user before the μP block runs.
+5. **μP coordinate check:** `python scripts/mup_check.py`. For widths 16–1024, it takes a few optimiser steps with `train.param: mup` and with `sp`. and records with forward hooks the RMS of each layer's output. Under μP it should stay roughly flat in width; under SP the output layer grows. If the check fails, tell the user before the μP block runs.
 
 **Stage 1, after the user's OK:** the width and μP blocks and their training-length checks.
 ```bash
@@ -166,7 +170,7 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
 ```
 - Run long jobs in their own tmux session, as above, not as a background job of the Claude session, so they survive it.
 - **Progress:** logs are in `$NW_ROOT/logs/stage1/` (one `worker<k>.log` per worker, plus `failed.txt`). Count finished runs with `find $NW_ROOT/runs/minimum -name DONE | wc -l`.
-- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-30_minimum.json`, at any time.
+- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-30_minimum_v2.json`, at any time.
 - **Restarts:** relaunching the same manifest skips finished runs and resumes killed ones from `ckpt.pt`. Rerun the commands in `failed.txt` only after finding the cause.
 
 **Stage 1b, the training-length check (once stage 1 is done):**
@@ -186,7 +190,7 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
 
 **Analysis (`scripts/analyse.py`; CSVs under `$NW_ROOT/sweeps/minimum/analysis/`):**
 - `plateaus minimum`: w\*(D) with its interval. Add `--axis depth` for the saturating depth (P6), and `--stage before` for the other stage.
-- `p1 minimum --predictions predictions/predictions_2026-12-30_minimum.json`: P1 slope, band, interval and verdict.
+- `p1 minimum --predictions predictions/predictions_2026-12-30_minimum_v2.json`: P1 slope, band, interval and verdict.
 - `p7 minimum`: the μP shift, after and before, with `matched_steps`.
 - **Not written yet:** P3 (training against validation error past w\*), P4 (effective rank), P5 (depth gain) and the figures. Agree them with the user.
 

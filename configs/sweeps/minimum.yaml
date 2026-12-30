@@ -19,12 +19,12 @@ blocks:
       model.width: [16, 32, 64, 128, 256, 512, 1024]
       data.D: from_task
     seeds: [0, 1, 2]
-    est_minutes: 4
+    est_minutes: 2.5
   - name: depth
     tasks: [heat1d, step_adv1d]
     models: [fno, transformer]
     # Placeholder. Before stage 2, `python scripts/analyse.py depth-width minimum` prints the
-    # task_model_overrides to add here (DEPTH_WIDTH in predictions_2026-12-30_minimum.json).
+    # task_model_overrides to add here (DEPTH_WIDTH in predictions_2026-12-30_minimum_v2.json).
     model_overrides:
       fno: {model.width: 128}
       transformer: {model.width: 128}
@@ -45,8 +45,8 @@ blocks:
       model.width: [16, 32, 64, 128, 256, 512, 1024]
       data.D: from_task
     seeds: [0, 1, 2]
-    est_minutes: 8
-  # Training-length check (TRAINING_LENGTH in predictions_2026-12-30_minimum.json): each model
+    est_minutes: 2.5
+  # Training-length check (TRAINING_LENGTH in predictions_2026-12-30_minimum_v2.json): each model
   # of the width and muP blocks at the widest width and the largest D, and of the depth block at
   # the deepest depth and the largest D, with twice the steps. steps_check and steps_check_mup
   # are part of stage 1, steps_check_depth of stage 2 (it takes the depth block's widths). Read
@@ -59,7 +59,7 @@ blocks:
     grid:
       model.width: [1024]
       data.D: largest_from_task
-    est_minutes: 16
+    est_minutes: 5
   - name: steps_check_mup
     from: mup
     role: steps_check
@@ -68,7 +68,7 @@ blocks:
     grid:
       model.width: [1024]
       data.D: largest_from_task
-    est_minutes: 32
+    est_minutes: 5
   - name: steps_check_depth
     from: depth
     role: steps_check
@@ -77,4 +77,4 @@ blocks:
     grid:
       model.depth: [32]
       data.D: largest_from_task
-    est_minutes: 16
+    est_minutes: 8

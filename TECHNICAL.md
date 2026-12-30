@@ -5,7 +5,7 @@ This is the code for the proposal "Why wider PDE surrogates stop improving". It 
 **Scope:** everything here is the full-size setup that runs on the server, except the last section, "Small test". "Server run" lists exactly what the server runs and what it needs.
 
 ## Environment
-- **Code:** about 3,090 lines of Python and a 78-line launch script. There are 56 tests, and all of them pass on CPU in about 1 minute.
+- **Code:** about 3,090 lines of Python and a 78-line launch script. There are 61 tests, and all of them pass on CPU and on an A100 (2 need a GPU).
 - **Software:** Python 3.13, PyTorch 2.16 (CPU build on the laptop), NumPy 2.5, PyYAML, h5py and pytest (`requirements.txt`).
 - **Laptop environment:** `%USERPROFILE%\.venvs\nwidth`. It is outside OneDrive so it is not synced.
 - **Target machine:** the 8 × A100 server. One environment variable, `NW_ROOT`, sets where data, runs, predictions and logs are stored.
@@ -89,7 +89,7 @@ This is the code for the proposal "Why wider PDE surrogates stop improving". It 
 - An autoencoder sweep over latent sizes 1–16, which estimates the nonlinear width.
 
 ## Server run
-There are two plans: **minimum** (1,362 runs, about 115 GPU-hours plus any doubled runs; the proposal says about 85) and **core** (3,660 runs, about 384 GPU-hours; the proposal says about 380). Both width blocks include DeepONet and PCA-Net, because P2 is claimed for linear-decoder models. The GPU-hours count PCA-Net at the block's 4 minutes per run, so they are an upper bound: PCA-Net is a small MLP.
+There are two plans: **minimum** (1,362 runs, about 66 GPU-hours plus any doubled runs; the proposal says about 85) and **core** (3,660 runs, about 384 GPU-hours; the proposal says about 380). Both width blocks include DeepONet and PCA-Net, because P2 is claimed for linear-decoder models. The GPU-hours count PCA-Net at the block's 4 minutes per run, so they are an upper bound: PCA-Net is a small MLP.
 
 **Order (agreed 2026-12-28):** run minimum first. It tests the new heat baseline on server data before core depends on it. Move to core once P1, P2 and P5 look sound. Core contains the 1,320 main minimum runs, but results are stored per plan (`runs/<sweep>/`), so those runs would be trained again under core unless they are copied across.
 
@@ -116,7 +116,7 @@ In this table, "GPU memory" is the peak memory of one run: fp32 weights, gradien
 | minimum / mup | step_adv1d | FNO, transformer, μP | width × D | 210 | FNO w1024, 139 M | 3.1 GB | 17 GB | 28 |
 | minimum / training-length checks | as their blocks | width and μP blocks at w1024, depth block at depth 32; D = 16,384; 10,000 steps | – | 24 + 6 + 12 | FNO w1024, 139 M | 3.1 GB | 8 GB | 13 |
 | **minimum, total** | | | | **1,362** | | | **66 GB** | **115** |
-| minimum, doubled runs | only where a check gains 5% or more | from w* (or the saturating depth) up, every D, 10,000 steps | – | up to 105 per model | | | | twice their 5,000-step cost |
+| minimum, doubled runs | only where a check gains 5% or more | every width (or depth), every D, 10,000 steps | – | 105 per model (75 for depth) | | | | twice their 5,000-step cost |
 | core / width_1d | 4 1D tasks | FNO, transformer, DeepONet, PCA-Net | width × D | 1,680 | FNO w1024, 139 M | 4.0 GB | 70 GB | 112 |
 | core / depth_1d | 4 1D tasks | FNO, transformer, DeepONet at width 128 | depth × D | 840 | FNO depth 32, 17 M | 1.7 GB | 11 GB | 56 |
 | core / width_2d | darcy2d, swe2d | FNO (12 modes), transformer | width × D | 336 | **FNO w1024, 2.42 B** | **≈ 66 GB** | 320 GB | 84 |
@@ -169,20 +169,19 @@ mkdir -p $NW_ROOT/predictions && cp predictions/*.json $NW_ROOT/predictions/   #
 python scripts/sweep.py configs/sweeps/minimum.yaml --dry-run      #    run count and GPU-hours
 python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup,steps_check,steps_check_mup > stage1.txt  # 2. stage 1
 bash scripts/launch.sh stage1.txt --gpus 0-7 --per-gpu 4           # 3. run on the server
-python scripts/summarize.py minimum --predictions $NW_ROOT/predictions/predictions_2026-12-30_minimum.json  # 4. results and P2
+python scripts/summarize.py minimum --predictions $NW_ROOT/predictions/predictions_2026-12-30_minimum_v2.json  # 4. results and P2
 python scripts/analyse.py steps-check minimum --write              # 5. doubled blocks, if any (then run them)
 python scripts/analyse.py depth-width minimum                      # 6. depth widths; then stage 2: depth,steps_check_depth
 python -m pytest                                                # tests
 ```
 
 ## Status
-- **Tested on CPU:** all 56 tests pass. The smoke sweep (32 runs, 400 steps) and the p2_laptop sweep (32 runs, 2,000 steps) finished with no failures; relaunching skips finished runs.
+- **Tested on CPU:** all 61 tests pass (2 of them only with a GPU). The smoke sweep (32 runs, 400 steps) and the p2_laptop sweep (32 runs, 2,000 steps) finished with no failures; relaunching skips finished runs.
 - **Not tested:**
-  - the CUDA path (bf16 and compile);
   - the PDEBench readers, because no files have been downloaded;
   - the μP coordinate check;
   - Depth-μP.
 - **Decided on 2026-12-23:** the definition of r*(D) and the restated P2 (see "Diagnostics"). The heat1d initial data stays as it is (64 random coefficients).
 - **Decided on 2026-12-28:** ridge with products in the baseline; PCA-Net in the width blocks (no new P2 restatement); minimum plan first. The minimum predictions are frozen in `predictions/predictions_2026-12-28_minimum.json`, made on the laptop, with the change and laptop evidence inside. Each task's data checksum is in the file; on the server, check that it matches before training.
-- **Decided on 2026-12-28 and 2026-12-30:** the training-length check and doubling rule, verdicts on "after" with "before" next to them, P7 also at matched steps, the P1 reading and the depth-block width (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH`). The predictions in force are `predictions/predictions_2026-12-30_minimum.json`: the r*(D) of the 2026-12-28 file, checked by checksum, with these rules.
+- **Decided on 2026-12-28 and 2026-12-30:** the training-length check and doubling rule, verdicts on "after" with "before" next to them, P7 also at matched steps, the P1 reading and the depth-block width (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH`). The predictions in force are `predictions/predictions_2026-12-30_minimum_v2.json`: the r*(D) of the 2026-12-28 file, checked by checksum, with these rules.
 - **Git:** the repo is public on GitHub (`serrysibaee/nwidth-plateau`); runs record the commit they were made from.

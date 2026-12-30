@@ -209,14 +209,14 @@ P2_RESTATED = {
 # Kept word for word in every predictions file written from now on. nwidth/analysis.py and
 # scripts/analyse.py carry them out.
 TRAINING_LENGTH = {
-    "agreed_on": "2026-12-28 (the check), 2026-12-30 (muP and depth blocks, verdict stage, P7 at matched steps)",
+    "agreed_on": ("2026-12-28 (the check), 2026-12-30 (muP and depth blocks, verdict stage, P7 at matched steps; "
+                  "later the same day: a doubling covers every width or depth)"),
     "rule": ("For each task and model, the widest width (1,024) at the largest D is run again with twice the "
              "steps (10,000 instead of 5,000), 3 seeds: the steps_check blocks. If the median validation error "
              "over seeds improves by less than 5% against the 5,000-step runs at the same point, nothing is "
-             "doubled for that task and model. If it improves by 5% or more, every grid width from the plateau "
-             "width up is run again with twice the steps, at every D: from w*(D), the hinge-fit plateau width "
-             "of the 5,000-step runs at that D, rounded up to the width grid (every width where w*(D) is at the "
-             "smallest-width edge, as P1_READING defines it). At most one doubling. The learning-rate schedule "
+             "doubled for that task and model. If it improves by 5% or more, the whole task and model is run "
+             "again with twice the steps: every grid width at every D, so that each curve has a single step "
+             "count. At most one doubling. The learning-rate schedule "
              "(warm-up, then cosine to zero) is stretched to the new length, so a doubled run is a new run, not "
              "a continuation."),
     "blocks": {
@@ -226,9 +226,7 @@ TRAINING_LENGTH = {
                 "parametrisation (block steps_check_mup, stage 1)."),
         "depth": ("FNO and the transformer on heat1d and step_adv1d: the deepest depth (32) at the largest D, at "
                   "the depth-block width (block steps_check_depth, stage 2). If it improves by 5% or more, every "
-                  "depth from the saturating depth up is doubled, at every D. That saturating depth is fitted, "
-                  "like w*, to the 5,000-step runs (hinge fit of validation error against depth, rounded up to "
-                  "the depth grid). The saturating depth that P5 and P6 read is fitted again on the results "
+                  "depth is doubled, at every D. The saturating depth that P5 and P6 read is fitted again on the results "
                   "after any doubling, because the extra steps can move it."),
         "one_step_count_per_series": ("A width series takes the doubled runs of width doublings only and a "
                                       "depth series those of depth doublings only, so each keeps one step count "
@@ -242,6 +240,14 @@ TRAINING_LENGTH = {
     "p7_matched_steps": ("If only one of muP and the standard parametrisation is doubled for a model, P7 is also "
                          "reported at matched step counts, so that the comparison is not just a difference in "
                          "training length: the 'before' stage, 5,000 steps for both."),
+    "changed_on_2026-12-30": {
+        "replaces": ("The rule in predictions_2026-12-30_minimum.json, which doubled only the widths from w*(D) up "
+                     "(or the depths from the saturating depth up)."),
+        "reason": ("That left 5,000 steps below w* and 10,000 above it in one curve. The longer training alone "
+                   "lowers the error above w*, which can shift the fitted w* and so P1 and P7. The extra cost of "
+                   "doubling every width is small, because the narrow widths are the cheapest runs."),
+        "when": "Agreed with the supervisor before stage 1, before any run of the minimum plan.",
+    },
     "why": ("Rejected first proposal: double a model whose training error still falls by more than 5% over its "
             "last 1,000 of 5,000 steps. Past w* training error keeps falling (the P3 effect), so that would "
             "mostly give extra steps to the wide models. Rejected second proposal: the same test on validation "

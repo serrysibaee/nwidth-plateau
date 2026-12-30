@@ -14,6 +14,21 @@ def _conv1x1(dim, cin, cout):
     return (nn.Conv1d if dim == 1 else nn.Conv2d)(cin, cout, 1)
 
 
+def _irfft(xf, n):
+    """torch.fft.irfft along the last axis, with the same result on CPU and GPU.
+
+    A real signal has a real zero frequency (and Nyquist frequency, for even n). The learned
+    complex weights break that. The CPU transform ignores those imaginary parts; cuFFT ignores
+    them for small inputs only, and for large ones (batch x width x n) returns something else.
+    So they are set to zero here.
+    """
+    keep = torch.ones(xf.shape[-1], device=xf.device)
+    keep[0] = 0.0
+    if n % 2 == 0 and xf.shape[-1] == n // 2 + 1:
+        keep[-1] = 0.0
+    return torch.fft.irfft(torch.complex(xf.real, xf.imag * keep), n=n)
+
+
 class SpectralConv(nn.Module):
     """Keep the lowest `modes` frequencies per axis and mix channels there.
 
@@ -44,7 +59,7 @@ class SpectralConv(nn.Module):
                 xf = torch.fft.rfft(x)
                 out = torch.zeros(B, cout, xf.shape[-1], dtype=xf.dtype, device=x.device)
                 out[..., :m] = torch.einsum("bik,oik->bok", xf[..., :m], w[:, :, 0, :m])
-                return torch.fft.irfft(out, n=n)
+                return _irfft(out, n)
             h, wd = x.shape[-2:]
             m1 = min(self.modes, h // 2)
             m2 = min(self.modes, wd // 2 + 1)
@@ -52,7 +67,7 @@ class SpectralConv(nn.Module):
             out = torch.zeros(B, cout, h, wd // 2 + 1, dtype=xf.dtype, device=x.device)
             out[:, :, :m1, :m2] = torch.einsum("bixy,oixy->boxy", xf[:, :, :m1, :m2], w[:, :, 0, :m1, :m2])
             out[:, :, -m1:, :m2] = torch.einsum("bixy,oixy->boxy", xf[:, :, -m1:, :m2], w[:, :, 1, :m1, :m2])
-            return torch.fft.irfft2(out, s=(h, wd))
+            return _irfft(torch.fft.ifft(out, dim=-2), wd)  # irfft2, one axis at a time
 
 
 class FNO(nn.Module):

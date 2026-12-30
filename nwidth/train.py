@@ -213,7 +213,7 @@ def run(cfg: dict, seed: int, run_dir: Path, stop_after: int | None = None, log=
         model.load_state_dict(st["model"])
         opt.load_state_dict(st["opt"])
         sched.load_state_dict(st["sched"])
-        gen.set_state(st["gen"])
+        gen.set_state(st["gen"].cpu())  # map_location may have moved it to the GPU
         start = int(st["step"])
         _truncate_metrics(metrics_path, start)
         log(f"resumed from step {start}")

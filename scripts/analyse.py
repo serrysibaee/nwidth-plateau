@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Read a sweep by the rules frozen in predictions_2026-12-30_minimum.json (TRAINING_LENGTH,
+"""Read a sweep by the rules frozen in predictions_2026-12-30_minimum_v2.json (TRAINING_LENGTH,
 P1_READING, DEPTH_WIDTH in scripts/predict.py). The functions are in nwidth/analysis.py.
 
     python scripts/analyse.py steps-check minimum            # the training-length check
@@ -11,8 +11,8 @@ P1_READING, DEPTH_WIDTH in scripts/predict.py). The functions are in nwidth/anal
 
 steps-check compares each steps_check run point with the main runs at the same point. Where
 twice the steps improve the median validation error by 5% or more, it lists what to run again:
-along width every grid width from w*(D) up, along depth every depth from the saturating depth
-up, at every D, both fitted to the 5,000-step runs. --write appends one `doubled` block per
+every grid width (or, for a depth check, every depth) at every D, so that each curve has one
+step count. --write appends one `doubled` block per
 check that says so to configs/sweeps/<sweep>.yaml (none twice: at most one doubling), to run
 with `sweep.py --blocks <their names>`. plateaus gives w*(D), or with --axis depth the saturating
 depth (P6 reads it on "after"). p1 and plateaus read "after" by default, the verdict stage;
@@ -54,8 +54,7 @@ def doubled_yaml(plan: list[dict], blocks: dict) -> tuple[str, list[str]]:
     for p in plan:
         src = blocks[p["from_block"]]
         name = f"doubled_{p['from_block']}_{p['task']}_{p['model']}"
-        grid = [f"      - {{data.D: [{D}], model.{p['axis']}: [{', '.join(map(str, d['values']))}]}}"
-                for D, d in sorted(p["per_D"].items()) if d["values"]]
+        grid = [f"      model.{p['axis']}: {p['values']}", f"      data.D: {p['Ds']}"]
         text += [f"  # Added by scripts/analyse.py steps-check on {today}: twice the steps improved the median",
                  f"  # validation error by {100 * p['improvement']:.1f}% at w{p['width']}, depth {p['depth']}, "
                  f"D = {p['D']} (TRAINING_LENGTH).",
@@ -77,12 +76,8 @@ def cmd_steps_check(args, rows):
     write_csv(_out(args.sweep, "steps_check.csv"), checks, cols)
     plan = analysis.doubling_plan(rows, checks)
     for p in plan:
-        what = "w*" if p["axis"] == "width" else "saturating depth"
         print(f"\n{p['task']} {p['model']} {p['param']} ({p['from_block']} block): run again with "
-              f"{p['steps_check']} steps")
-        for D, d in sorted(p["per_D"].items()):
-            flag = f" (at the {d['edge']} {p['axis']})" if d["edge"] else ""
-            print(f"  D = {D:6d}: {what} = {d['x_star']:.1f}{flag}; {p['axis']}s {d['values']}")
+              f"{p['steps_check']} steps: {p['axis']}s {p['values']}, D {p['Ds']}")
     if any(c["decision"].startswith(("waiting", "error")) for c in checks):
         print("\nsome checks are not complete: the plan above covers only the finished ones")
     if not plan:
