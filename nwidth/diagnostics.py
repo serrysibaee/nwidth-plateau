@@ -27,30 +27,44 @@ def feature_matrix(feats, max_rows=20000, seed=0) -> np.ndarray:
     return f
 
 
+def _hinge_breaks(x, Y, n_grid=201):
+    """For each row y of Y: the break b of the least-squares fit y = c + s * min(x - b, 0), searched
+    over n_grid points from x.min() to x.max() (the first best one)."""
+    bs = np.linspace(x.min(), x.max(), n_grid)
+    Z = np.minimum(x[None, :] - bs[:, None], 0.0)
+    Zc = Z - Z.mean(1, keepdims=True)
+    szz = (Zc ** 2).sum(1)
+    Yc = Y - Y.mean(1, keepdims=True)
+    szy = Yc @ Zc.T
+    gain = np.where(szz > 1e-12, szy ** 2 / np.where(szz > 1e-12, szz, 1.0), 0.0)
+    sse = (Yc ** 2).sum(1, keepdims=True) - gain
+    # Breaks inside the first interval fit equally well (one point on the falling line): take the first.
+    low = sse.min(1, keepdims=True)
+    return bs[np.argmax(sse <= low + 1e-12 + 1e-9 * np.abs(low), axis=1)]
+
+
 def hinge_plateau(widths, errors) -> float:
     """Fit log E = c + s * min(log w - b, 0), a falling line that turns flat at b. Returns w* = exp(b)."""
     x = np.log(np.asarray(widths, dtype=float))
     y = np.log(np.asarray(errors, dtype=float))
-    best_sse, best_b = np.inf, x.min()
-    for b in np.linspace(x.min(), x.max(), 201):
-        z = np.minimum(x - b, 0.0)
-        X = np.stack([np.ones_like(z), z], axis=1)
-        coef, *_ = np.linalg.lstsq(X, y, rcond=None)
-        sse = float(((X @ coef - y) ** 2).sum())
-        if sse < best_sse - 1e-12:
-            best_sse, best_b = sse, b
-    return float(np.exp(best_b))
+    return float(np.exp(_hinge_breaks(x, y[None, :])[0]))
+
+
+def hinge_plateau_boot(widths, errors_by_seed, n_boot=1000, rng=None) -> np.ndarray:
+    """w* of n_boot bootstrap draws: at each width, the seeds are resampled with replacement."""
+    E = np.asarray(errors_by_seed, dtype=float)  # (n_widths, n_seeds)
+    rng = np.random.default_rng(0) if rng is None else rng
+    idx = rng.integers(0, E.shape[1], size=(n_boot, *E.shape))
+    means = np.take_along_axis(np.broadcast_to(E, idx.shape), idx, 2).mean(2)
+    x = np.log(np.asarray(widths, dtype=float))
+    return np.exp(_hinge_breaks(x, np.log(means)))
 
 
 def hinge_plateau_ci(widths, errors_by_seed, n_boot=1000, level=0.9, seed=0):
     """w* from the seed means, with a bootstrap interval that resamples seeds at each width."""
     E = np.asarray(errors_by_seed, dtype=float)  # (n_widths, n_seeds)
     est = hinge_plateau(widths, E.mean(1))
-    rng = np.random.default_rng(seed)
-    boots = []
-    for _ in range(n_boot):
-        idx = rng.integers(0, E.shape[1], size=E.shape)
-        boots.append(hinge_plateau(widths, np.take_along_axis(E, idx, 1).mean(1)))
+    boots = hinge_plateau_boot(widths, E, n_boot, np.random.default_rng(seed))
     lo, hi = np.quantile(boots, [(1 - level) / 2, 1 - (1 - level) / 2])
     return est, float(lo), float(hi)
 

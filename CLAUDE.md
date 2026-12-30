@@ -1,6 +1,6 @@
 # CLAUDE.md: nwidth-plateau
 
-Context for Claude Code sessions on this repo, especially the GPU server. It is written as of 28 December 2026. Read `README.md` for the workflow and `TECHNICAL.md` for sizes, memory, disk and run counts. This file holds what those two do not: the agreed rules, the history of decisions, the current state and the next steps.
+Context for Claude Code sessions on this repo, especially the GPU server. It is written as of 30 December 2026. Read `README.md` for the workflow and `TECHNICAL.md` for sizes, memory, disk and run counts. This file holds what those two do not: the agreed rules, the history of decisions, the current state and the next steps.
 
 ## The project
 - **Paper:** "Why wider PDE surrogates stop improving: a Kolmogorov-width theory of the width plateau".
@@ -9,9 +9,11 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **How to report:** short, precise Markdown with tables for numbers, in plain language. Give a recommendation, not a survey of options. Report failures and caveats plainly, with the numbers.
 
 ## Predictions (frozen in `predictions/`, built by `scripts/predict.py`)
+**The file in force is `predictions/predictions_2026-12-30_minimum.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30.
+
 | | Statement | Fails if |
 |---|---|---|
-| P1 | The plateau width w*(D) tracks r*(D) | w* is the same at every D on step advection, or the slope of log w* against log D is more than 2x off "the slope above" (see Open decisions) |
+| P1 | The plateau width w*(D) tracks r*(D) | w* is the same at every D on step advection, or the slope of log w* against log D is outside 0.142–0.568 (half to twice the slope of log r* from the data, 0.284) |
 | P2 | Restated on 2026-12-23 (below) | A wide, shallow DeepONet or PCA-Net beats e_reg(r*(D), D) by more than 2x on any task |
 | P3 | Past w*, training error keeps falling while validation error stays flat | Validation error keeps falling past w* by more than seed noise |
 | P4 | The effective rank of validation predictions saturates near r*(D) as width grows | It keeps rising with width past w* |
@@ -26,18 +28,37 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **"Within 1.5x" is read both ways:** at most 1.5x worse and at most 1.5x better. A model that beats the baseline by 1.5–2x is "not met", and only more than 2x is "fails".
 - **Heat control:** on heat1d no model of any kind beats the baseline by more than 2x. If one does, the baseline is too weak: strengthen it and recompute r* before reading P1 or P2.
 - **Nonlinear rule:** if FNO or the transformer beats the baseline by more than 2x on step advection, this is read as nonlinear reconstruction (Lanthaler, Molinaro, Hadorn and Mishra, ICLR 2023), not as a failure. P2 is then claimed for linear decoders only, and the paper says so.
-- **Where the checks live:** `scripts/summarize.py <sweep> --predictions <file>` applies all of these and writes `p2.csv`.
+- **Where the checks live:** `scripts/summarize.py <sweep> --predictions <file>` applies all of these and writes `p2.csv`, before and after any doubling.
+
+**Rules of 2026-12-28 and 2026-12-30 (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH` in `scripts/predict.py`; `scripts/analyse.py` carries them out):**
+- **Training-length check:**
+  - For each task and model, the widest width (1,024) at the largest D runs again with 10,000 steps instead of 5,000, 3 seeds (blocks `steps_check`, `steps_check_mup`). The depth block does the same at depth 32 (block `steps_check_depth`).
+  - If the median validation error improves by less than 5%, nothing is doubled for that task and model.
+  - If it improves by 5% or more, every width from w\*(D) up (or every depth from the saturating depth up) is rerun with twice the steps, at every D. w\* and the saturating depth come from hinge fits to the 5,000-step runs, rounded up to the grid. At the smallest-edge, everything is rerun. At most one doubling.
+  - Doubled runs are new runs: the learning-rate schedule stretches to the new length.
+  - μP and the standard parametrisation are checked on their own.
+- **Verdict stage (chosen 2026-12-30, before any server result):** verdicts are read on "after", where the doubled points take the doubled runs, with "before" (5,000 steps everywhere) next to them.
+  - A width series takes only width doublings, and a depth series only depth doublings, so each keeps one step count.
+  - If only one of μP and the standard parametrisation is doubled, P7 is also reported at matched steps (the "before" stage).
+  - The saturating depth that P5 and P6 read is refitted on "after".
+- **P1 reading:**
+  - The slope test applies to the transport tasks (step_adv1d), for FNO and the transformer, each on its own. The heat slope and the other models' slopes are reported only.
+  - w\*(D) comes from the hinge fit. A D whose w\*, rounded to the nearest grid width in log scale, is 16 or 1,024 is flagged and left out of the fit.
+  - A 90% bootstrap interval of the slope, resampling seeds at each width and D, is reported next to the band.
+  - "Same at every D" uses the nearest grid width.
+  - Theory's 0.5 is kept as a reference only.
+- **Depth-block width:** one width per task and model: that model's w\* at the task's largest D (16,384; 9,000 for PDEBench, 900 for shallow water) after any width doubling, rounded up to the grid. If w\* is at 1,024, use 1,024 and flag it. The depth block launches once stage 1 and its doublings are done.
 
 ## Rules that never change without the user's explicit agreement
 1. **Predictions are frozen before the runs they are compared with.**
    - Never edit a file in `predictions/`.
-   - A rule change means a new dated predictions file, made with `predict.py`. It records the change, the date, the reason and the evidence (the `BASELINE_CHANGE` and `baseline_check.py` pattern), and it is committed before the runs.
+   - A rule change means a new dated predictions file, made with `predict.py`. Use `--from <earlier file>` when r* does not change. The file records the change, the date, the reason and the evidence, and it is committed before the runs.
 2. **r\*(D):** the smallest r whose e_reg(r) is within `TOL = 0.02` of its minimum. 1% and 5% are a sensitivity check only.
    - e_reg(r) is the validation error of a rank-r surrogate: the POD basis of the D training cases, each coefficient predicted by one regressor, then reconstructed.
    - The regressor is picked **once per task and D**, never per rank, on an inner 80/20 split. It is then refit on all D cases.
    - The candidates are `knn`, `ridge`, `ridge_prod` and `mlp` (`nwidth/svd.py`).
    - The argmin of e_proj is never used, because nested bases make it always the full rank.
-3. **Kept word for word:** `P2_RESTATED` (2026-12-23) and `BASELINE_CHANGE` (2026-12-28) in `scripts/predict.py`.
+3. **Kept word for word:** `P2_RESTATED` (2026-12-23), `BASELINE_CHANGE` (2026-12-28), `TRAINING_LENGTH`, `P1_READING` and `DEPTH_WIDTH` (2026-12-28 and 2026-12-30) in `scripts/predict.py`.
 4. **Plan order:** the **minimum** plan runs first. Move to **core** only once P1, P2 and P5 look sound, and once the user has confirmed an 80 GB A100 and about 0.6 TB of free disk.
 5. **No silent fixes:** if a result looks wrong, report it with numbers before changing code, configs or the protocol.
 
@@ -57,6 +78,11 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
   - **PCA-Net:** added to the width blocks, with no new P2 restatement.
   - **Order:** minimum plan first.
   - **Repo:** created, then made public at the user's request.
+- **2026-12-28 (supervisor, second round):**
+  - **Training length:** the proposed rules were rejected. A rule on training error favours wide models, and a rule on validation error over the last 1,000 steps fires on the learning-rate decay. They were replaced by the check at the widest width and largest D (above).
+  - **P1:** the slope from the data, plus the edge exclusion and the bootstrap interval.
+  - **Depth width:** one per task and model, at the largest D.
+- **2026-12-30 (supervisor):** the μP block gets its own check; the depth block gets the depth-32 check, with its saturating depth refitted after doubling; verdicts are read on "after" with "before" next to them; P7 is also reported at matched steps.
 
 **Laptop evidence for 2026-12-28 (`predictions/evidence_2026-12-28_laptop.json`):**
 
@@ -69,18 +95,17 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 
 - **Reading:** the heat control holds with the new baseline. The exact features show that the old regressor was the limit, not linear reconstruction.
 - **Caveat:** on heat the linear decoders sit far above the new baseline at 2,000 steps. That reads as "P2 not met", not "fails". Report it as it is; do not reinterpret it.
+- **Training-length evidence:** on the 32 p2_laptop runs, a drop of more than 5% over the last quarter of training occurs in 8 runs in validation error and in 18 in training error, most of the difference at D = 64.
 
-## Current state (2026-12-28)
-- **Laptop (CPU only):** all 45 tests pass. The smoke and `p2_laptop` sweeps ran with no failures.
-- **Frozen minimum predictions:** `predictions/predictions_2026-12-28_minimum.json`.
-  - Created 2026-12-28T10:05:27Z; sha256 starts `e0b6829e2f3e`.
-  - Data checksums: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`.
+## Current state (2026-12-30)
+- **Laptop (CPU only):** all 56 tests pass. The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
+- **Predictions in force:** `predictions/predictions_2026-12-30_minimum.json` (sha256 starts `SHA_PREFIX`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
 
 | Task | D = 64 | 256 | 1,024 | 4,096 | 16,384 | Slope of log r* (theory) |
 |---|---|---|---|---|---|---|
-| heat1d r* | 13 | 20 | 21 | 22 | 22 | 0.08 (≈ 0, grows like log D) |
+| heat1d r* | 13 | 20 | 21 | 22 | 22 | 0.083 (0, grows like log D) |
 | heat1d e_reg(r*) | 2.6e-4 | 7.5e-6 | 3.0e-6 | 2.4e-6 | 2.2e-6 | |
-| step_adv1d r* | 3 | 5 | 7 | 9 | 16 | 0.28 (0.5) |
+| step_adv1d r* | 3 | 5 | 7 | 9 | 16 | 0.284 (0.5); P1 band 0.142–0.568 |
 | step_adv1d e_reg(r*) | 0.15 | 0.10 | 0.066 | 0.040 | 0.021 | |
 
 - **Never tested:**
@@ -88,14 +113,18 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
   - the PDEBench readers (no files downloaded; core only);
   - the μP coordinate check (**no script exists yet**);
   - Depth-μP (not used by minimum or core).
-- **Minimum plan:** 1,320 runs, at most about 102 GPU-hours. The width block has 840 runs, depth 270 and μP 210. These are the proposal's per-run estimates, and PCA-Net is overcounted. Every run needs at most about 3.1 GB of GPU memory, so `--per-gpu 4`. On 2 GPUs that is about 2 days, on 4 GPUs about 1 day.
+- **Minimum plan:** 1,362 runs, at most about 115 GPU-hours, plus any doubled runs. These are the proposal's per-run estimates, and PCA-Net is overcounted.
+  - Stage 1 (width, mup, steps_check, steps_check_mup): 1,080 runs, about 94 GPU-hours.
+  - Stage 2 (depth, steps_check_depth): 282 runs, about 21 GPU-hours.
+  - A check that fires adds up to 105 runs for that model at twice the cost.
+  - Every run needs at most about 3.1 GB of GPU memory, so `--per-gpu 4`. On 2 GPUs that is about 2.5 days, on 4 GPUs about 1.2 days, before doublings.
+- **Caveat on the check:** with 3 seeds, the 5% line is noisy. In fake data with 2% seed noise, a true 3% gain set off a doubling about one time in four. Report the improvement with the per-seed values when a check is near 5%.
 
 ## Open decisions (ask the user; do not settle them alone)
-1. **Training-length rule:** proposed, not yet answered. If a model's training error is still falling by more than 5% over its last 1,000 of 5,000 steps, double its steps. It matters because the heat baseline reaches about 2e-6, and undertrained linear decoders bias P2 towards "holds".
-2. **Which slope P1 uses:** "the slope above" in P1's failure condition could mean the slope from the data (0.28 on step advection) or from theory (0.5). Get this settled, and recorded in a new dated predictions file, before P1 is read.
-3. **Depth-block width:** it is a placeholder of 128 in `configs/sweeps/minimum.yaml`. After stage 1, propose the measured plateau widths to the user: `nwidth.diagnostics.hinge_plateau_ci` (hinge fit with a 90% bootstrap interval), checked against `plateau_by_noise`.
-4. **Extra seeds:** 5 instead of 3, at the points that decide the results, once those are known.
-5. **GPU count:** 2–4 A100 80 GB. Use what the user has; ask if unsure.
+1. **P7 reading details:** `analyse.py p7` measures the shift in grid steps between w\* rounded to the nearest grid width, and also gives log2 of the ratio of the fitted w\*. Agree which one decides before P7 is read.
+2. **P5 and P6 details:** the definition of the depth gain G(D) and of "grows steadily" are not written in code yet. Agree them before the depth results are read.
+3. **Extra seeds:** 5 instead of 3, at the points that decide the results, once those are known.
+4. **GPU count:** 2–4 A100 80 GB. Use what the user has; ask if unsure.
 
 ## Server workflow
 **Setup, once:**
@@ -111,7 +140,7 @@ git config user.email "$(git log -1 --format=%ae)"   # the GitHub no-reply addre
 
 **Check run, before anything long. Report the results to the user and wait for a go-ahead.**
 1. `python -m pytest -q`. It takes about 1 minute, and the tests run on CPU.
-2. `python scripts/predict.py --verify predictions/predictions_2026-12-28_minimum.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
+2. `python scripts/predict.py --verify predictions/predictions_2026-12-30_minimum.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
 3. **GPU smoke run:**
    ```bash
    python scripts/sweep.py configs/sweeps/smoke.yaml > $NW_ROOT/smoke.txt
@@ -130,39 +159,58 @@ git config user.email "$(git log -1 --format=%ae)"   # the GitHub no-reply addre
    - Update `est_minutes` in the sweep YAMLs. That field is not in the run ids.
 5. **μP coordinate check:** write `scripts/mup_check.py`. For widths 16–1024, take a few optimiser steps with `train.param: mup` and with `sp`. Use forward hooks to record the RMS of each layer's output. Under μP it should stay roughly flat in width; under SP the output layer grows. Do this for FNO and the transformer, add a test, and commit. If the check fails, tell the user before the μP block runs.
 
-**Stage 1, after the user's OK:** the width and μP blocks.
+**Stage 1, after the user's OK:** the width and μP blocks and their training-length checks.
 ```bash
-python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup > $NW_ROOT/stage1.txt
+python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup,steps_check,steps_check_mup > $NW_ROOT/stage1.txt
 tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per-gpu 4 2>&1 | tee $NW_ROOT/stage1.out"
 ```
 - Run long jobs in their own tmux session, as above, not as a background job of the Claude session, so they survive it.
 - **Progress:** logs are in `$NW_ROOT/logs/stage1/` (one `worker<k>.log` per worker, plus `failed.txt`). Count finished runs with `find $NW_ROOT/runs/minimum -name DONE | wc -l`.
-- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-28_minimum.json`, at any time.
+- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-30_minimum.json`, at any time.
 - **Restarts:** relaunching the same manifest skips finished runs and resumes killed ones from `ckpt.pt`. Rerun the commands in `failed.txt` only after finding the cause.
 
-**Stage 2, the depth block:**
-1. Propose the depth-block widths from the stage-1 plateau fits.
-2. Once the user agrees, edit `model_overrides` in `minimum.yaml` and commit.
-3. Then:
+**Stage 1b, the training-length check (once stage 1 is done):**
+1. `python scripts/analyse.py steps-check minimum`. Report the table to the user.
+2. If a check says "double", `python scripts/analyse.py steps-check minimum --write`. This appends `doubled_*` blocks to `minimum.yaml`. Commit the YAML, then run the blocks it names:
    ```bash
-   python scripts/sweep.py configs/sweeps/minimum.yaml --blocks depth > $NW_ROOT/stage2.txt
+   python scripts/sweep.py configs/sweeps/minimum.yaml --blocks <the doubled blocks> > $NW_ROOT/stage1b.txt
    ```
-   Launch it the same way as stage 1.
+   Launch it like stage 1.
 
-**Analysis:** nothing for P1 and P3–P7 is written yet. Write `scripts/analyse.py` once the width block is done: w*(D) with its interval, compared with r*(D) (P1); training against validation error past w* (P3); effective rank (P4); depth gain (P5, P6); μP shift (P7). Agree the figures with the user.
+**Stage 2, the depth block (once stage 1b is done):**
+1. `python scripts/analyse.py depth-width minimum` prints the `task_model_overrides` for the depth block. Show them to the user. These come from the frozen rule, so they need no new decision. Paste them into `minimum.yaml`, commit, then:
+   ```bash
+   python scripts/sweep.py configs/sweeps/minimum.yaml --blocks depth,steps_check_depth > $NW_ROOT/stage2.txt
+   ```
+2. When it is done, run `steps-check` again. It leaves the width doublings alone and adds depth doublings where `steps_check_depth` says so. Run those like stage 1b.
+
+**Analysis (`scripts/analyse.py`; CSVs under `$NW_ROOT/sweeps/minimum/analysis/`):**
+- `plateaus minimum`: w\*(D) with its interval. Add `--axis depth` for the saturating depth (P6), and `--stage before` for the other stage.
+- `p1 minimum --predictions predictions/predictions_2026-12-30_minimum.json`: P1 slope, band, interval and verdict.
+- `p7 minimum`: the μP shift, after and before, with `matched_steps`.
+- **Not written yet:** P3 (training against validation error past w\*), P4 (effective rank), P5 (depth gain) and the figures. Agree them with the user.
 
 ## Code facts that are easy to get wrong
-- **Run ids** are `task_model_w_L_D_lr_param_s<seed>_<hash of the config>`. They do not change when the code changes: if a code change alters results, delete the affected runs by their **full** folder names, then rerun. `summarize.py` counts only runs in the sweep's current YAML and leaves stale ones out.
+- **Run ids** are `task_model_w_L_D_lr_param_s<seed>_<hash of the config>`. `train.steps` is in the hash, so a doubled run has its own id. Run ids do not change when the code changes: if a code change alters results, delete the affected runs by their **full** folder names, then rerun. `summarize.py` counts only runs in the sweep's current YAML and leaves stale ones out.
+- **Sweep blocks:**
+  - `from: <block>` starts from an earlier block (`sweep.resolve_blocks`).
+  - `role: steps_check` or `role: doubled` marks the check and doubling blocks. "Before" is the blocks with no role.
+  - A grid can be a list of grids.
+  - `task_model_overrides` sets one value per task and model.
+  - `data.D: largest_from_task` gives the task's largest D.
+- **Hinge fit:** when only the smallest grid value is on the falling line, every break between the two smallest values fits equally well. The fit then returns the first one, just above the smallest value, which counts as the smallest edge. That is correct: there the plateau is not located.
+  - A plateau that starts exactly at the second value (width 32) is flagged only when seed noise puts the width-32 error at or below the plateau level, about half the time. Expect D = 64 to drop out of the P1 fit now and then for that reason.
 - **Data** is cached in `$NW_ROOT/data/<task>_<hash of the task settings>.npz`. The generated tasks are rebuilt from `data_seed`, and `--verify` checks they match.
 - **No per-direction whitening:** input PCA features (`svd.input_features`) and PCA-Net share one scale for inputs and one for outputs. Whitening each direction blew up the nearly empty ones, and whitening each output mode stalled PCA-Net training.
 - **Parameter and FLOP counting on the meta device:** FNO's `torch.autocast` fails there. Patch it in scratch code only.
 - **Core only:**
   - The 2D FNO at w1024 (2.42 B parameters, about 66 GB) needs an 80 GB A100 on its own. Run 2D jobs from a separate manifest with `--per-gpu 1`.
   - The PDEBench files go in `$NW_ROOT/pdebench/` under the names in `data/pdebench.py`. Check the readers on the real files first.
+  - Core has no training-length check blocks yet. Add them, as in minimum, before core runs.
 - **Tests:** add or update a test with every change, and run the full suite before committing.
 
 ## Git and privacy
 - **The repo is public:** https://github.com/serrysibaee/nwidth-plateau.
 - **Never commit:** data, runs, logs, model files, tokens, personal email addresses, or paths that contain user names.
-- **Commit and push only when the user asks.** The exception is a new frozen predictions file, which must be committed before the runs it covers. Tell the user when you do that.
-- **Frozen files:** the ones in `predictions/` were made before the repo existed, so their `git_commit` field is null. The first commit (`d12bd53`, 2026-12-28) is their timestamp.
+- **Commit and push only when the user asks.** The exceptions are a new frozen predictions file, which must be committed before the runs it covers, and the `doubled_*` blocks and depth widths, which carry out frozen rules. Tell the user when you do that.
+- **Frozen files:** the ones from before 2026-12-28 were made before the repo existed, so their `git_commit` field is null or "nogit". The first commit (`d12bd53`, 2026-12-28) is their timestamp.

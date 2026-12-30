@@ -1,11 +1,11 @@
 # nwidth-plateau: technical summary
 
-This is the code for the proposal "Why wider PDE surrogates stop improving". It describes the code as of 28 December 2026.
+This is the code for the proposal "Why wider PDE surrogates stop improving". It describes the code as of 30 December 2026.
 
 **Scope:** everything here is the full-size setup that runs on the server, except the last section, "Small test". "Server run" lists exactly what the server runs and what it needs.
 
 ## Environment
-- **Code:** about 2,330 lines of Python and a 78-line launch script. There are 45 tests, and all of them pass on CPU in about 50 s.
+- **Code:** about 3,090 lines of Python and a 78-line launch script. There are 56 tests, and all of them pass on CPU in about 1 minute.
 - **Software:** Python 3.13, PyTorch 2.16 (CPU build on the laptop), NumPy 2.5, PyYAML, h5py and pytest (`requirements.txt`).
 - **Laptop environment:** `%USERPROFILE%\.venvs\nwidth`. It is outside OneDrive so it is not synced.
 - **Target machine:** the 8 × A100 server. One environment variable, `NW_ROOT`, sets where data, runs, predictions and logs are stored.
@@ -20,13 +20,15 @@ This is the code for the proposal "Why wider PDE surrogates stop improving". It 
 | `nwidth/svd.py` | 340 | POD spectrum; rank-r surrogate curves e_proj and e_reg (k-NN, ridge, ridge with products, MLP); r*(D) |
 | `nwidth/models/` | 380 | FNO, patch transformer, DeepONet, PCA-Net, NOMAD |
 | `nwidth/param.py` | 80 | SP, μP and Depth-μP parameter groups; learning-rate schedule |
-| `nwidth/diagnostics.py` | 93 | Effective rank, plateau-width fit with bootstrap interval, autoencoder sweep |
+| `nwidth/diagnostics.py` | 107 | Effective rank, plateau-width fit (hinge) with bootstrap interval, autoencoder sweep |
+| `nwidth/analysis.py` | 292 | The frozen readings: before/after a doubling, w*(D), saturating depth, P1 slope, P7 shift, training-length check, depth-block width |
 | `nwidth/train.py` | 341 | One run: training, checkpoint and resume, evaluation |
-| `scripts/sweep.py` | 102 | Turns a sweep YAML into a list of runs (the manifest) |
+| `scripts/sweep.py` | 175 | Turns a sweep YAML into a list of runs (the manifest); blocks built `from` other blocks, `--blocks` |
 | `scripts/launch.sh` | 78 | Runs the manifest across the GPUs, several runs per GPU |
-| `scripts/predict.py` | 269 | Freezes predictions P1–P8 (P2 as restated on 2026-12-23, the baseline change of 2026-12-28) in a dated JSON file before the sweeps |
+| `scripts/predict.py` | 429 | Freezes predictions P1–P8 (P2 as restated on 2026-12-23, the baseline change of 2026-12-28, the rules of 2026-12-28 and 2026-12-30) in a dated JSON file before the sweeps; `--from` for a rule change with the same r* |
 | `scripts/baseline_check.py` | 146 | Laptop evidence for a baseline change, embedded in the predictions file; includes the exact-feature check on heat |
-| `scripts/summarize.py` | 152 | Results table and CSV file; with `--predictions`, the P2 check (`p2.csv`) |
+| `scripts/summarize.py` | 186 | Results table and CSV file; with `--predictions`, the P2 check (`p2.csv`), before and after any doubling |
+| `scripts/analyse.py` | 191 | `steps-check` (writes the doubled blocks), `plateaus`, `p1`, `p7`, `depth-width` |
 
 ## Datasets
 | Task | Source | Grid | Input → output | Train pool / val / test | D values | Cache size |
@@ -87,9 +89,9 @@ This is the code for the proposal "Why wider PDE surrogates stop improving". It 
 - An autoencoder sweep over latent sizes 1–16, which estimates the nonlinear width.
 
 ## Server run
-There are two plans: **minimum** (1,320 runs, about 102 GPU-hours; the proposal says about 85) and **core** (3,660 runs, about 384 GPU-hours; the proposal says about 380). Both width blocks include DeepONet and PCA-Net, because P2 is claimed for linear-decoder models. The GPU-hours count PCA-Net at the block's 4 minutes per run, so they are an upper bound: PCA-Net is a small MLP.
+There are two plans: **minimum** (1,362 runs, about 115 GPU-hours plus any doubled runs; the proposal says about 85) and **core** (3,660 runs, about 384 GPU-hours; the proposal says about 380). Both width blocks include DeepONet and PCA-Net, because P2 is claimed for linear-decoder models. The GPU-hours count PCA-Net at the block's 4 minutes per run, so they are an upper bound: PCA-Net is a small MLP.
 
-**Order (agreed 2026-12-28):** run minimum first. It tests the new heat baseline on server data before core depends on it. Move to core once P1, P2 and P5 look sound. Core contains all 1,320 minimum runs, but results are stored per plan (`runs/<sweep>/`), so those runs would be trained again under core unless they are copied across.
+**Order (agreed 2026-12-28):** run minimum first. It tests the new heat baseline on server data before core depends on it. Move to core once P1, P2 and P5 look sound. Core contains the 1,320 main minimum runs, but results are stored per plan (`runs/<sweep>/`), so those runs would be trained again under core unless they are copied across.
 
 **Settings in every run:** the full grids and data sizes from the Datasets table, 5,000 steps, batch size 32, seeds 0, 1 and 2, and every D value of the task. The generated tasks use 64–16,384 and the PDEBench 1D tasks and darcy2d use 100–9,000, 5 values each; swe2d uses 100, 300 and 900.
 
@@ -110,9 +112,11 @@ In this table, "GPU memory" is the peak memory of one run: fp32 weights, gradien
 | Plan / block | Tasks | Models | What varies | Runs | Largest model | GPU memory | Saved models | GPU-h |
 |---|---|---|---|---|---|---|---|---|
 | minimum / width | heat1d, step_adv1d | FNO (4 layers), transformer (6 blocks), DeepONet (3 layers), PCA-Net (3 layers) | width 16–1024 (7 values) × D | 840 | FNO w1024, 139 M | 3.1 GB | 36 GB | 56 |
-| minimum / depth | heat1d, step_adv1d | FNO, transformer at width 128 | depth 2–32 (5 values) × D | 270 | FNO depth 32, 17 M | 0.6 GB | 5 GB | 18 |
+| minimum / depth | heat1d, step_adv1d | FNO, transformer at w\*(16,384) of each task and model (placeholder 128) | depth 2–32 (5 values) × D | 270 | FNO depth 32, 17 M at w128 | 0.6 GB | 5 GB | 18 |
 | minimum / mup | step_adv1d | FNO, transformer, μP | width × D | 210 | FNO w1024, 139 M | 3.1 GB | 17 GB | 28 |
-| **minimum, total** | | | | **1,320** | | | **58 GB** | **102** |
+| minimum / training-length checks | as their blocks | width and μP blocks at w1024, depth block at depth 32; D = 16,384; 10,000 steps | – | 24 + 6 + 12 | FNO w1024, 139 M | 3.1 GB | 8 GB | 13 |
+| **minimum, total** | | | | **1,362** | | | **66 GB** | **115** |
+| minimum, doubled runs | only where a check gains 5% or more | from w* (or the saturating depth) up, every D, 10,000 steps | – | up to 105 per model | | | | twice their 5,000-step cost |
 | core / width_1d | 4 1D tasks | FNO, transformer, DeepONet, PCA-Net | width × D | 1,680 | FNO w1024, 139 M | 4.0 GB | 70 GB | 112 |
 | core / depth_1d | 4 1D tasks | FNO, transformer, DeepONet at width 128 | depth × D | 840 | FNO depth 32, 17 M | 1.7 GB | 11 GB | 56 |
 | core / width_2d | darcy2d, swe2d | FNO (12 modes), transformer | width × D | 336 | **FNO w1024, 2.42 B** | **≈ 66 GB** | 320 GB | 84 |
@@ -126,7 +130,7 @@ The depth blocks use width 128 for now. Change it to the plateau width once the 
 ### What the server needs
 - **Disk:**
   - about 24 GB of downloads and 2 GB of data caches;
-  - saved models: 58 GB for minimum, or 503 GB for core;
+  - saved models: 66 GB for minimum (plus any doubled runs), or 503 GB for core;
   - the 24 runs of the 2D FNO at width 1024 alone take 232 GB;
   - while it trains, a run's checkpoint can be up to 3 times its model size (29 GB for the largest).
 
@@ -163,14 +167,16 @@ A killed run resumes from `ckpt.pt`, and a run that has `DONE` skips itself.
 export NW_ROOT=/data/nwidth
 mkdir -p $NW_ROOT/predictions && cp predictions/*.json $NW_ROOT/predictions/   # 1. the frozen predictions (minimum: already made)
 python scripts/sweep.py configs/sweeps/minimum.yaml --dry-run      #    run count and GPU-hours
-python scripts/sweep.py configs/sweeps/minimum.yaml > manifest.txt # 2. one config per run
-bash scripts/launch.sh manifest.txt --gpus 0-7 --per-gpu 4         # 3. run on the server
-python scripts/summarize.py minimum --predictions $NW_ROOT/predictions/predictions_2026-12-28_minimum.json  # 4. results and P2
+python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup,steps_check,steps_check_mup > stage1.txt  # 2. stage 1
+bash scripts/launch.sh stage1.txt --gpus 0-7 --per-gpu 4           # 3. run on the server
+python scripts/summarize.py minimum --predictions $NW_ROOT/predictions/predictions_2026-12-30_minimum.json  # 4. results and P2
+python scripts/analyse.py steps-check minimum --write              # 5. doubled blocks, if any (then run them)
+python scripts/analyse.py depth-width minimum                      # 6. depth widths; then stage 2: depth,steps_check_depth
 python -m pytest                                                # tests
 ```
 
 ## Status
-- **Tested on CPU:** all 45 tests pass. The smoke sweep (32 runs, 400 steps) and the p2_laptop sweep (32 runs, 2,000 steps) finished with no failures; relaunching skips finished runs.
+- **Tested on CPU:** all 56 tests pass. The smoke sweep (32 runs, 400 steps) and the p2_laptop sweep (32 runs, 2,000 steps) finished with no failures; relaunching skips finished runs.
 - **Not tested:**
   - the CUDA path (bf16 and compile);
   - the PDEBench readers, because no files have been downloaded;
@@ -178,4 +184,5 @@ python -m pytest                                                # tests
   - Depth-μP.
 - **Decided on 2026-12-23:** the definition of r*(D) and the restated P2 (see "Diagnostics"). The heat1d initial data stays as it is (64 random coefficients).
 - **Decided on 2026-12-28:** ridge with products in the baseline; PCA-Net in the width blocks (no new P2 restatement); minimum plan first. The minimum predictions are frozen in `predictions/predictions_2026-12-28_minimum.json`, made on the laptop, with the change and laptop evidence inside. Each task's data checksum is in the file; on the server, check that it matches before training.
-- **Before the server:** run `git init`, because runs currently record "nogit" instead of a commit.
+- **Decided on 2026-12-28 and 2026-12-30:** the training-length check and doubling rule, verdicts on "after" with "before" next to them, P7 also at matched steps, the P1 reading and the depth-block width (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH`). The predictions in force are `predictions/predictions_2026-12-30_minimum.json`: the r*(D) of the 2026-12-28 file, checked by checksum, with these rules.
+- **Git:** the repo is public on GitHub (`serrysibaee/nwidth-plateau`); runs record the commit they were made from.

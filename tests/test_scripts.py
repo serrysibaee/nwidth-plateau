@@ -31,9 +31,9 @@ def test_core_and_minimum_sweeps_expand():
 def test_sweep_blocks_split_the_manifest():
     path = str(REPO / "configs/sweeps/minimum.yaml")
     every = sweep.main([path, "--dry-run"])
-    stage1 = sweep.main([path, "--dry-run", "--blocks", "width,mup"])
-    stage2 = sweep.main([path, "--dry-run", "--blocks", "depth"])
-    assert len(stage1) == 840 + 210 and sorted(stage1 + stage2) == sorted(every)
+    stage1 = sweep.main([path, "--dry-run", "--blocks", "width,mup,steps_check,steps_check_mup"])
+    stage2 = sweep.main([path, "--dry-run", "--blocks", "depth,steps_check_depth"])
+    assert len(stage1) == 840 + 210 + 24 + 6 and sorted(stage1 + stage2) == sorted(every)
     with pytest.raises(SystemExit):
         sweep.main([path, "--dry-run", "--blocks", "nosuchblock"])
 

@@ -4,6 +4,7 @@
     python scripts/predict.py --all                          # every task config, its D_grid
     python scripts/predict.py --sweep configs/sweeps/smoke.yaml
     python scripts/predict.py --sweep configs/sweeps/minimum.yaml --evidence <evidence file>
+    python scripts/predict.py --from predictions/<earlier file> --tag <tag>   # same r*, current rules
 
 For every task and data size D it computes, on the D training cases a run sees and the
 task's validation set, the error curves of rank-r surrogates (nwidth.svd.rank_curves),
@@ -14,6 +15,9 @@ evidence for the latest baseline change (scripts/baseline_check.py). Each task's
 are recorded by checksum, so a server can check it has the same data.
 An existing file is never overwritten without --force, because predictions are frozen
 before the sweeps run. PDEBench tasks whose files are missing are skipped and listed.
+--from takes the r*(D) results of an earlier frozen file (its checksum is checked first and
+recorded) and writes them again with the rules as they are now: a rule change without
+recomputing r*.
 """
 from __future__ import annotations
 
@@ -37,7 +41,7 @@ from nwidth.svd import (PROD_POWERS, REGRESSORS, TOL, loglog_slope, r_star, r_st
 from nwidth.train import git_commit  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sweep import task_spec  # noqa: E402
+from sweep import _values, grids, resolve_blocks, task_spec  # noqa: E402
 
 EXPECTED = {
     "exponential": {"r_star_growth": "log D", "expected_slope": 0.0,
@@ -58,13 +62,13 @@ def tasks_from_args(args):
     if args.sweep:
         sweep = load_yaml(args.sweep)
         out = {}
-        for block in sweep["blocks"]:
-            Ds = block.get("grid", {}).get("data.D", "from_task")
+        for block in resolve_blocks(sweep):
             for t in block["tasks"]:
                 cfg = component("tasks", task_spec(sweep, block, t))
-                ds = cfg["D_grid"] if Ds == "from_task" else (Ds if isinstance(Ds, list) else [Ds])
-                prev = out.get(t, (cfg, []))[1]
-                out[t] = (cfg, sorted({*prev, *ds}))
+                for grid in grids(block):
+                    ds = _values("data.D", grid.get("data.D", "from_task"), cfg)
+                    prev = out.get(t, (cfg, []))[1]
+                    out[t] = (cfg, sorted({*prev, *ds}))
         return list(out.values())
     names = args.tasks or sorted(p.stem for p in (CONFIGS / "tasks").glob("*.yaml"))
     return [(component("tasks", n), None) for n in names]
@@ -201,6 +205,91 @@ P2_RESTATED = {
 }
 
 
+# Agreed with the supervisor on 2026-12-28 and 2026-12-30, before stage 1 and before any server result.
+# Kept word for word in every predictions file written from now on. nwidth/analysis.py and
+# scripts/analyse.py carry them out.
+TRAINING_LENGTH = {
+    "agreed_on": "2026-12-28 (the check), 2026-12-30 (muP and depth blocks, verdict stage, P7 at matched steps)",
+    "rule": ("For each task and model, the widest width (1,024) at the largest D is run again with twice the "
+             "steps (10,000 instead of 5,000), 3 seeds: the steps_check blocks. If the median validation error "
+             "over seeds improves by less than 5% against the 5,000-step runs at the same point, nothing is "
+             "doubled for that task and model. If it improves by 5% or more, every grid width from the plateau "
+             "width up is run again with twice the steps, at every D: from w*(D), the hinge-fit plateau width "
+             "of the 5,000-step runs at that D, rounded up to the width grid (every width where w*(D) is at the "
+             "smallest-width edge, as P1_READING defines it). At most one doubling. The learning-rate schedule "
+             "(warm-up, then cosine to zero) is stretched to the new length, so a doubled run is a new run, not "
+             "a continuation."),
+    "blocks": {
+        "width": "FNO, transformer, DeepONet and PCA-Net on heat1d and step_adv1d, each checked on its own "
+                 "(block steps_check, stage 1).",
+        "muP": ("FNO and the transformer on step_adv1d under muP, checked on their own, apart from the standard "
+                "parametrisation (block steps_check_mup, stage 1)."),
+        "depth": ("FNO and the transformer on heat1d and step_adv1d: the deepest depth (32) at the largest D, at "
+                  "the depth-block width (block steps_check_depth, stage 2). If it improves by 5% or more, every "
+                  "depth from the saturating depth up is doubled, at every D. That saturating depth is fitted, "
+                  "like w*, to the 5,000-step runs (hinge fit of validation error against depth, rounded up to "
+                  "the depth grid). The saturating depth that P5 and P6 read is fitted again on the results "
+                  "after any doubling, because the extra steps can move it."),
+        "one_step_count_per_series": ("A width series takes the doubled runs of width doublings only and a "
+                                      "depth series those of depth doublings only, so each keeps one step count "
+                                      "where the two share a point (the width block's depth at the depth-block "
+                                      "width)."),
+    },
+    "reporting": ("Chosen on 2026-12-30, before any server result: the verdicts are read on 'after' (the doubled "
+                  "points take the doubled runs), with 'before' (5,000 steps everywhere) reported next to them. "
+                  "'After' equals 'before' wherever the check says no doubling. The check runs themselves enter "
+                  "neither, except as doubled runs."),
+    "p7_matched_steps": ("If only one of muP and the standard parametrisation is doubled for a model, P7 is also "
+                         "reported at matched step counts, so that the comparison is not just a difference in "
+                         "training length: the 'before' stage, 5,000 steps for both."),
+    "why": ("Rejected first proposal: double a model whose training error still falls by more than 5% over its "
+            "last 1,000 of 5,000 steps. Past w* training error keeps falling (the P3 effect), so that would "
+            "mostly give extra steps to the wide models. Rejected second proposal: the same test on validation "
+            "error. The learning rate is still decaying over steps 4,000 to 5,000 (from about 11% of its peak "
+            "to zero), so that decay alone would push some drops past 5% and set off doublings that are not "
+            "needed, for some models only, which would bias the width comparison. The check at the widest "
+            "width (or deepest depth) and largest D, where training is slowest, costs a few runs per task and "
+            "model."),
+    "laptop_reading": ("On the 32 p2_laptop runs (2,000 steps, seed 0), a drop of more than 5% over the last "
+                       "quarter of training occurs in 8 runs in validation error and in 18 in training error, "
+                       "most of the difference at D = 64."),
+}
+
+P1_READING = {
+    "agreed_on": "2026-12-28",
+    "slope": ("The pass band is from half to twice slope_from_data, the least-squares slope of log r*(D) against "
+              "log D from the snapshot SVD (0.284 on step_adv1d, so 0.142 to 0.568): P1 is predicted before "
+              "training. slope_from_theory (0.5 on step_adv1d, the limit for an ideal step) is a reference only."),
+    "tasks": ("The slope test is read on the transport tasks (step_adv1d in the minimum plan). On the smooth "
+              "tasks (heat1d: slope 0.08 from the data, 0 from theory) a band of half to twice a slope near zero "
+              "has no meaning, so their slope is reported only."),
+    "models": ("FNO and the transformer, standard parametrisation, default learning rate, each tested on its "
+               "own. The slopes of the other models are reported."),
+    "w_star": ("At each D, w*(D) is the hinge fit (nwidth.diagnostics.hinge_plateau) to the seed-mean "
+               "validation error against width, on the 'after' runs of TRAINING_LENGTH."),
+    "edges": ("If w*(D), rounded to the nearest grid width in log scale, is the smallest or the largest width of "
+              "the grid, it is flagged and left out of the fit, because there the plateau width is unknown. "
+              "With fewer than 2 D left, the slope is not measurable, and that is reported."),
+    "interval": ("A 90% bootstrap interval of the slope (1,000 draws; at each width and D the seeds are resampled "
+                 "with replacement) is reported next to the band. Over a 256x range of D a slope of 0.28 means "
+                 "only about two doublings of w*, so the interval is expected to be wide."),
+    "verdict": ("Fails if w*(D), rounded to the nearest grid width in log scale, is the same at every D left in "
+                "the fit, or if the fitted slope is outside the band."),
+}
+
+DEPTH_WIDTH = {
+    "agreed_on": "2026-12-28",
+    "rule": ("The depth block uses one width for each task and model: that model's plateau width w*(D) at the "
+             "task's largest D (16,384 for heat1d and step_adv1d; for the PDEBench tasks 9,000, and 900 for "
+             "shallow water), from the hinge fit to its width-block runs (standard parametrisation, default "
+             "learning rate) after any doubling under TRAINING_LENGTH, rounded up to the width grid. Taken at "
+             "the largest D so that depth is not limited by width at any D, and P6 compares like with like. If "
+             "w* is at the largest width of the grid, the largest width is used, and this is flagged."),
+    "when": ("Fixed before stage 1 ends. The depth block launches once stage 1, with any doubled runs, is "
+             "done (scripts/analyse.py depth-width prints its widths)."),
+}
+
+
 def build_predictions(results: dict) -> dict:
     smooth = [t for t, r in results.items() if r["expected_decay"] in SMOOTH]
     transport = [t for t, r in results.items() if r["expected_decay"] not in SMOOTH]
@@ -208,10 +297,14 @@ def build_predictions(results: dict) -> dict:
         "P1": {"statement": "plateau width w*(D) tracks r*(D)",
                "per_task": {t: {"r_star": {str(x["D"]): x["r_star"] for x in r["per_D"]},
                                 "slope_from_data": r["r_star_slope_loglog"],
-                                "slope_from_theory": r["expected"].get("expected_slope")}
+                                "slope_from_theory": r["expected"].get("expected_slope"),
+                                "pass_band": [0.5 * r["r_star_slope_loglog"], 2 * r["r_star_slope_loglog"]],
+                                "slope_test": t in transport}
                             for t, r in results.items()},
-               "fails_if": "w*(D) is the same at all D on step advection, or the fitted slope of "
-                           "log w* against log D is off from the slope above by more than 2x"},
+               "tested_models": ["fno", "transformer"],
+               "reading": P1_READING,
+               "fails_if": ("w*(D) is the same at every D on step advection, or the fitted slope of log w* "
+                            "against log D is outside pass_band: half to twice slope_from_data (see reading)")},
         "P2": {**P2_RESTATED,
                "reference_e_reg_at_r_star": {t: {str(x["D"]): x["e_reg_at_r_star"] for x in r["per_D"]}
                                              for t, r in results.items()},
@@ -245,18 +338,28 @@ def main(argv=None) -> Path:
     ap.add_argument("--evidence", help="evidence file from scripts/baseline_check.py, embedded in full")
     ap.add_argument("--force", action="store_true", help="overwrite an existing predictions file")
     ap.add_argument("--verify", metavar="FILE", help="only check that this machine has the data FILE was made from")
+    ap.add_argument("--from", dest="source", metavar="FILE",
+                    help="reuse the r*(D) results of this frozen file, with the current rules")
     args = ap.parse_args(argv)
     if args.verify:
         if not verify(args.verify):
             raise SystemExit("the data differ from the ones the predictions were made from")
         return Path(args.verify)
-    if not (args.all or args.tasks or args.sweep):
-        ap.error("give --all, --tasks, --sweep or --verify")
+    if not (args.all or args.tasks or args.sweep or args.source):
+        ap.error("give --all, --tasks, --sweep, --from or --verify")
+    if args.source and (args.all or args.tasks or args.sweep or args.evidence):
+        ap.error("--from takes everything but the rules from the earlier file")
 
     date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     out = paths.predictions_dir() / f"predictions_{date}{'_' + args.tag if args.tag else ''}.json"
     if out.exists() and not args.force:
         raise SystemExit(f"{out} exists and predictions are frozen; use --force to replace it")
+
+    if args.source:
+        body = from_frozen(args.source)
+        out.write_text(json.dumps(body, indent=1), encoding="utf-8")
+        print(f"wrote {out}: the r*(D) of {Path(args.source).name} with the rules of today")
+        return out
 
     results, skipped = {}, []
     for task, Ds in tasks_from_args(args):
@@ -280,12 +383,46 @@ def main(argv=None) -> Path:
             "prod_powers": list(PROD_POWERS), "rmax": args.rmax, "mlp_steps": args.mlp_steps,
             "baseline_change": {**BASELINE_CHANGE, "evidence_file": args.evidence and Path(args.evidence).name,
                                 "evidence": evidence},
+            "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH,
             "tasks": results, "predictions": build_predictions(results)}
-    text = json.dumps(body, indent=1)
-    body["sha256"] = hashlib.sha256(text.encode()).hexdigest()
+    seal(body)
     out.write_text(json.dumps(body, indent=1), encoding="utf-8")
     print(f"wrote {out}")
     return out
+
+
+def seal(body: dict) -> dict:
+    """Add the sha256 of the file's text without it."""
+    body["sha256"] = hashlib.sha256(json.dumps(body, indent=1).encode()).hexdigest()
+    return body
+
+
+def read_frozen(path) -> dict:
+    """A frozen predictions file, after checking that its content still matches its sha256."""
+    body = json.loads(Path(path).read_text(encoding="utf-8"))
+    sha = body.pop("sha256", None)
+    if hashlib.sha256(json.dumps(body, indent=1).encode()).hexdigest() != sha:
+        raise SystemExit(f"{path}: the content does not match its sha256; it was changed after it was frozen")
+    body["sha256"] = sha
+    return body
+
+
+def from_frozen(path) -> dict:
+    """The r*(D) results of an earlier frozen file, with the rules of today."""
+    old = read_frozen(path)
+    if old.get("r_star_rule") != R_STAR_RULE or old.get("r_star_tolerance") != TOL:
+        raise SystemExit(f"{path} was made with another r* rule: recompute instead of --from")
+    bc = old.get("baseline_change", {})
+    if {k: v for k, v in bc.items() if k not in ("evidence_file", "evidence")} != BASELINE_CHANGE:
+        raise SystemExit(f"{path} has another baseline change: recompute instead of --from")
+    keep = ("seed", "sweep", "skipped_tasks", "r_star_rule", "r_star_tolerance", "candidates", "prod_powers",
+            "rmax", "mlp_steps", "baseline_change", "tasks")
+    body = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_commit": git_commit(),
+            "results_from": {"file": Path(path).name, "sha256": old["sha256"], "created": old["created"]},
+            **{k: old[k] for k in keep},
+            "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH,
+            "predictions": build_predictions(old["tasks"])}
+    return seal(body)
 
 
 if __name__ == "__main__":
