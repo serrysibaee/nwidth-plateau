@@ -99,7 +99,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 
 ## Current state (2026-12-30)
 - **Laptop (CPU only):** all 56 tests pass. The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
-- **Predictions in force:** `predictions/predictions_2026-12-30_minimum.json` (sha256 starts `SHA_PREFIX`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
+- **Predictions in force:** `predictions/predictions_2026-12-30_minimum.json` (sha256 starts `c63750b355b6`, made from commit `4878c55`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
 
 | Task | D = 64 | 256 | 1,024 | 4,096 | 16,384 | Slope of log r* (theory) |
 |---|---|---|---|---|---|---|
