@@ -113,7 +113,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **Tests:** all 61 pass on the CPU and on an A100 (2 need a GPU).
 - **Server check run (2026-12-30, A100 80 GB, torch 2.11):** the data match the frozen checksums; bf16 and compile change the error by about 1% or less; the μP coordinate check is flat (output slope 0.04 for FNO, 0.07 for the transformer).
 - **Laptop (CPU only):** The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
-- **Predictions in force:** `predictions/predictions_2026-12-31_minimum.json` (sha256 starts `91be6e326cf1`, made from commit `6611be3`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
+- **Predictions in force:** `predictions/predictions_2026-12-31_minimum.json` (sha256 starts `c361e32309ec`, made from commit `0ad081f`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
 
 | Task | D = 64 | 256 | 1,024 | 4,096 | 16,384 | Slope of log r* (theory) |
 |---|---|---|---|---|---|---|
