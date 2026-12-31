@@ -54,6 +54,13 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
   - **Caveat:** the transformer's slope on heat is 0.50, where r\* predicts 0.08. Report it with P1.
 - **PCA-Net (`PCANET_CHECK`, 2026-12-31):** its ridge penalty (1e-3) drove the weights to zero on step advection. It must pass a training check first: the loss falls, and the error is within about 10% of the baseline's own MLP at the same rank and D. Until then P2 is reported for DeepONet only. Even then it is no independent evidence for P2, because it agrees with the linear baseline by construction; DeepONet is the real test. The paper says so.
 - **PCA-Net's ridge (`PCANET_RIDGE`, 2026-12-31, before its runs):** one value per task and D, never per width, chosen on the inner 80/20 split of the training cases (seed 0) that also picks the baseline's regressor. Lowest geometric mean of the inner error over all widths, from 0, 1e-6, 1e-5, 1e-4, 1e-3 (`configs/sweeps/pcanet_ridge.yaml`, `scripts/pcanet_ridge.py`). The validation cases are not used.
+  Chosen on 2026-12-31 (350 runs), blocks `width_pcanet_*` and `steps_check_pcanet_*`:
+
+  | Ridge, D = | 64 | 256 | 1,024 | 4,096 | 16,384 |
+  |---|---|---|---|---|---|
+  | heat1d | 1e-05 | 1e-06 | 0 | 0 | 0 |
+  | step_adv1d | 0.001 | 0.001 | 0.0001 | 0 | 0 |
+
 - **Extra seeds (`EXTRA_SEEDS`, 2026-12-31, before their runs):** seeds 3 and 4 for FNO and the transformer (standard parametrisation) on step_adv1d, at every width and D (P1; the transformer at 5,000 and 10,000 steps) and every depth and D (P5). Blocks `width_seeds`, `doubled_width_seeds_step_adv1d_transformer` and `depth_seeds`. The training-length decisions stay on seeds 0 to 2. If a depth check doubles one of these models, add seeds 3 and 4 at 10,000 steps too.
 - **Depth-block width:** one width per task and model: that model's w\* at the task's largest D (16,384; 9,000 for PDEBench, 900 for shallow water) after any width doubling, rounded up to the grid. If w\* is at 1,024, use 1,024 and flag it. The depth block launches once stage 1 and its doublings are done.
 

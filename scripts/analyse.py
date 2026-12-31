@@ -56,7 +56,10 @@ def doubled_yaml(plan: list[dict], blocks: dict) -> tuple[str, list[str]]:
     for p in plan:
         src = blocks[p["from_block"]]
         name = f"doubled_{p['from_block']}_{p['task']}_{p['model']}"
-        grid = [f"      model.{p['axis']}: {p['values']}", f"      data.D: {p['Ds']}"]
+        if isinstance(src["grid"], list):  # settings that go with D (PCA-Net's ridge): the same grid again
+            grid = ["      - " + json.dumps(g) for g in src["grid"]]
+        else:
+            grid = [f"      model.{p['axis']}: {p['values']}", f"      data.D: {p['Ds']}"]
         text += [f"  # Added by scripts/analyse.py steps-check on {today}: twice the steps improved the median",
                  f"  # validation error by {100 * p['improvement']:.1f}% at w{p['width']}, depth {p['depth']}, "
                  f"D = {p['D']} (TRAINING_LENGTH).",

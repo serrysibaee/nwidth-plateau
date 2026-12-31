@@ -9,12 +9,11 @@ defaults:
 blocks:
   - name: width
     tasks: [heat1d, step_adv1d]
-    models: [fno, transformer, deeponet, pcanet]
+    models: [fno, transformer, deeponet]  # PCA-Net: the width_pcanet blocks at the end
     model_overrides:
       fno: {model.depth: 4}
       transformer: {model.depth: 6}
       deeponet: {model.depth: 3}
-      pcanet: {model.depth: 3}
     grid:
       model.width: [16, 32, 64, 128, 256, 512, 1024]
       data.D: from_task
@@ -199,3 +198,53 @@ blocks:
       data.D: from_task
     seeds: [3, 4]
     est_minutes: 4
+  # PCA-Net, corrected on 2026-12-31 (PCANET_CHECK, PCANET_RIDGE in scripts/predict.py). Its ridge
+  # penalty was 1e-3 everywhere, which drove the weights to zero on step advection. Now one value
+  # per task and D, chosen on the inner split of the training cases (scripts/pcanet_ridge.py). Its
+  # first runs are left out of every summary, except where 1e-3 was chosen again.
+  - name: width_pcanet_heat1d
+    tasks: [heat1d]
+    models: [pcanet]
+    model_overrides:
+      pcanet: {model.depth: 3}
+    grid:
+      - {data.D: [64], model.ridge: [1.0e-5], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [256], model.ridge: [1.0e-6], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [1024], model.ridge: [0.0], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [4096], model.ridge: [0.0], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [16384], model.ridge: [0.0], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+    seeds: [0, 1, 2]
+    est_minutes: 1
+  - name: steps_check_pcanet_heat1d
+    from: width_pcanet_heat1d
+    role: steps_check
+    defaults:
+      train: {steps: 10000}
+    grid:
+      data.D: [16384]
+      model.ridge: [0.0]
+      model.width: [1024]
+    est_minutes: 2
+  - name: width_pcanet_step_adv1d
+    tasks: [step_adv1d]
+    models: [pcanet]
+    model_overrides:
+      pcanet: {model.depth: 3}
+    grid:
+      - {data.D: [64], model.ridge: [1.0e-3], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [256], model.ridge: [1.0e-3], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [1024], model.ridge: [1.0e-4], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [4096], model.ridge: [0.0], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+      - {data.D: [16384], model.ridge: [0.0], model.width: [16, 32, 64, 128, 256, 512, 1024]}
+    seeds: [0, 1, 2]
+    est_minutes: 1
+  - name: steps_check_pcanet_step_adv1d
+    from: width_pcanet_step_adv1d
+    role: steps_check
+    defaults:
+      train: {steps: 10000}
+    grid:
+      data.D: [16384]
+      model.ridge: [0.0]
+      model.width: [1024]
+    est_minutes: 2

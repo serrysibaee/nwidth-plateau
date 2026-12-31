@@ -63,7 +63,7 @@ def test_check_blocks_differ_from_the_width_block_only_in_steps():
         by_block.setdefault(block, {})[(cfg["task"]["name"], cfg["model"]["name"], cfg["train"]["param"],
                                         cfg["model"]["width"], cfg["model"]["depth"], cfg["data"]["D"], seed)] = cfg
     for check, source in (("steps_check", "width"), ("steps_check_mup", "mup"), ("steps_check_depth", "depth")):
-        assert len(by_block[check]) == {"steps_check": 24, "steps_check_mup": 6, "steps_check_depth": 12}[check]
+        assert len(by_block[check]) == {"steps_check": 18, "steps_check_mup": 6, "steps_check_depth": 12}[check]
         for key, cfg in by_block[check].items():
             assert (key[4] == 32 if check == "steps_check_depth" else key[3] == 1024) and key[5] == 16384
             base = by_block[source][key]
@@ -132,6 +132,24 @@ def test_seeds_added_later_do_not_change_a_training_length_decision():
     a, b = analysis.steps_check(rows)[0], analysis.steps_check(rows + late)[0]
     assert a["decision"] == b["decision"] == "double" and a["improvement"] == b["improvement"] and b["n_base"] == 3
     assert {r["n_seeds"] for r in analysis.plateaus(analysis.stage(rows + late, "before"))} == {5}
+
+
+def test_doubling_pcanet_keeps_its_ridge_per_D():
+    import yaml
+    spec = load_yaml(REPO / "configs/sweeps/minimum.yaml")
+    spec["blocks"] = [b for b in spec["blocks"] if not b["name"].startswith("doubled_width_pcanet")]
+    blocks = {b["name"]: b for b in sweep.resolve_blocks(spec)}
+    plan = [{"task": "step_adv1d", "model": "pcanet", "param": "sp", "from_block": "width_pcanet_step_adv1d",
+             "axis": "width", "width": 1024, "depth": 3, "D": 16384, "improvement": 0.2, "steps_check": 10000,
+             "values": WIDTHS, "Ds": DS}]
+    text, names = analyse.doubled_yaml(plan, blocks)
+    new = {**spec, "blocks": spec["blocks"] + yaml.safe_load("blocks:\n" + text)["blocks"]}
+    ridge: dict = {}
+    for c, seed, b, _ in sweep.expand(new, dedup=False):
+        if b in (names[0], "width_pcanet_step_adv1d"):
+            ridge.setdefault(b, {})[(c["model"]["width"], c["data"]["D"], seed)] = float(c["model"]["ridge"])
+            assert c["train"]["steps"] == (10000 if b == names[0] else 5000)
+    assert ridge[names[0]] == ridge["width_pcanet_step_adv1d"] and len(ridge[names[0]]) == 7 * 5 * 3
 
 
 def test_pcanet_ridge_is_one_value_per_task_and_D():
