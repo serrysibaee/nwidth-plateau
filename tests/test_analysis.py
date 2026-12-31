@@ -115,11 +115,11 @@ def test_steps_check_and_doubling_plan():
     assert [p["model"] for p in plan] == ["deeponet"]
     assert plan[0]["values"] == WIDTHS and plan[0]["Ds"] == DS  # every width at every D
     # The doubled blocks the plan writes are valid sweep blocks with twice the steps.
-    spec_path = REPO / "configs/sweeps/minimum.yaml"
-    spec = load_yaml(spec_path)
+    spec = load_yaml(REPO / "configs/sweeps/minimum.yaml")
+    spec["blocks"] = [b for b in spec["blocks"] if b.get("role") != "doubled"]  # added once the checks have run
     text, names = analyse.doubled_yaml(plan, {b["name"]: b for b in sweep.resolve_blocks(spec)})
     import yaml
-    new = yaml.safe_load(spec_path.read_text(encoding="utf-8").rstrip("\n") + "\n" + text)
+    new = {**spec, "blocks": spec["blocks"] + yaml.safe_load("blocks:\n" + text)["blocks"]}
     got = [(c["model"]["name"], c["train"]["steps"], c["model"]["width"], c["data"]["D"])
            for c, _, b, _ in sweep.expand(new, dedup=False) if b == names[0]]
     assert names == ["doubled_width_step_adv1d_deeponet"] and {g[:2] for g in got} == {("deeponet", 10000)}

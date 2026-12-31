@@ -78,3 +78,94 @@ blocks:
       model.depth: [32]
       data.D: largest_from_task
     est_minutes: 8
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 35.8% at w1024, depth 3, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_width_heat1d_deeponet
+    from: width
+    role: doubled
+    tasks: [heat1d]
+    models: [deeponet]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 19.1% at w1024, depth 4, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_width_heat1d_fno
+    from: width
+    role: doubled
+    tasks: [heat1d]
+    models: [fno]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 87.8% at w1024, depth 6, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_width_heat1d_transformer
+    from: width
+    role: doubled
+    tasks: [heat1d]
+    models: [transformer]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 33.2% at w1024, depth 3, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_width_step_adv1d_deeponet
+    from: width
+    role: doubled
+    tasks: [step_adv1d]
+    models: [deeponet]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 54.4% at w1024, depth 4, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_mup_step_adv1d_fno
+    from: mup
+    role: doubled
+    tasks: [step_adv1d]
+    models: [fno]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 42.5% at w1024, depth 6, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_mup_step_adv1d_transformer
+    from: mup
+    role: doubled
+    tasks: [step_adv1d]
+    models: [transformer]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5
+  # Added by scripts/analyse.py steps-check on 2026-12-31: twice the steps improved the median
+  # validation error by 56.4% at w1024, depth 6, D = 16384 (TRAINING_LENGTH).
+  - name: doubled_width_step_adv1d_transformer
+    from: width
+    role: doubled
+    tasks: [step_adv1d]
+    models: [transformer]
+    defaults:
+      train: {steps: 10000}
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: [64, 256, 1024, 4096, 16384]
+    est_minutes: 5

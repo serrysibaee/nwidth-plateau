@@ -28,8 +28,12 @@ def test_core_and_minimum_sweeps_expand():
         assert any("pcanet" in line for line in lines) and any("deeponet" in line for line in lines)
 
 
-def test_sweep_blocks_split_the_manifest():
-    path = str(REPO / "configs/sweeps/minimum.yaml")
+def test_sweep_blocks_split_the_manifest(tmp_path):
+    import yaml
+    spec = yaml.safe_load((REPO / "configs/sweeps/minimum.yaml").read_text(encoding="utf-8"))
+    spec["blocks"] = [b for b in spec["blocks"] if b.get("role") != "doubled"]  # added once the checks have run
+    path = str(tmp_path / "minimum.yaml")
+    Path(path).write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     every = sweep.main([path, "--dry-run"])
     stage1 = sweep.main([path, "--dry-run", "--blocks", "width,mup,steps_check,steps_check_mup"])
     stage2 = sweep.main([path, "--dry-run", "--blocks", "depth,steps_check_depth"])
