@@ -1,0 +1,20 @@
+# Choice of PCA-Net's ridge penalty, one per task and D (PCANET_RIDGE in scripts/predict.py). Every
+# run trains on 80% of the D training cases of seed 0 and is scored on the other 20%, the inner
+# split that also picks the baseline's regressor (data.inner_split). The validation set is not
+# used. Read it with `python scripts/pcanet_ridge.py`.
+name: pcanet_ridge
+defaults:
+  data: {inner_split: true}
+  train: {steps: 5000}
+blocks:
+  - name: ridge
+    tasks: [heat1d, step_adv1d]
+    models: [pcanet]
+    model_overrides:
+      pcanet: {model.depth: 3}
+    grid:
+      model.width: [1024, 512, 256, 128, 64, 32, 16]
+      data.D: from_task
+      model.ridge: [0.0, 1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3]
+    seeds: [0]
+    est_minutes: 1

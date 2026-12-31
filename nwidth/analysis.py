@@ -252,7 +252,8 @@ def p7_table(rows: list[dict], lr0: float) -> list[dict]:
 
 def steps_check(rows: list[dict]) -> list[dict]:
     """The training-length check: at each point a steps_check block ran, the median validation
-    error over seeds with twice the steps against the main runs' at the same point."""
+    error over seeds with twice the steps against the main runs' at the same point, over the same
+    seeds: seeds added to the main runs later do not change a decision."""
     main: dict = {}
     check: dict = {}
     for r in rows:
@@ -262,7 +263,8 @@ def steps_check(rows: list[dict]) -> list[dict]:
             check.setdefault(point(r), []).append(r)
     out = []
     for pt, rs in sorted(check.items()):
-        base = main.get(pt, [])
+        seeds = {int(r["seed"]) for r in rs}
+        base = [r for r in main.get(pt, []) if int(r["seed"]) in seeds]
         task, model, param, width, depth, D, lr = pt
         row = {"task": task, "model": model, "param": param, "width": width, "depth": depth, "D": D, "lr": lr,
                "check_block": rs[0]["check_block"], "from_block": rs[0]["check_from"],

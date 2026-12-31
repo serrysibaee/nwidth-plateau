@@ -9,7 +9,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **How to report:** short, precise Markdown with tables for numbers, in plain language. Give a recommendation, not a survey of options. Report failures and caveats plainly, with the numbers.
 
 ## Predictions (frozen in `predictions/`, built by `scripts/predict.py`)
-**The file in force is `predictions/predictions_2026-12-31_minimum.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30. It adds the w\* reading and the PCA-Net check of 2026-12-31, both made **after** the 5,000-step runs of stage 1 were seen. The file frozen before stage 1 is `predictions_2026-12-30_minimum_v2.json`; it replaced `predictions_2026-12-30_minimum.json` (same day, before any server run), whose doubling rule covered only the widths from w\* up.
+**The file in force is `predictions/predictions_2026-12-31_minimum_v2.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30. It adds the w\* reading and the PCA-Net check of 2026-12-31, both made **after** the 5,000-step runs of stage 1 were seen. The file frozen before stage 1 is `predictions_2026-12-30_minimum_v2.json`; it replaced `predictions_2026-12-30_minimum.json` (same day, before any server run), whose doubling rule covered only the widths from w\* up.
 
 | | Statement | Fails if |
 |---|---|---|
@@ -53,6 +53,8 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
   - **Caveat:** in fake data with a flat plateau, the definition picks too wide a w\* in about 36% of draws with 3 seeds and 24% with 5, and a series with no trend lands inside the P1 band 18% of the time.
   - **Caveat:** the transformer's slope on heat is 0.50, where r\* predicts 0.08. Report it with P1.
 - **PCA-Net (`PCANET_CHECK`, 2026-12-31):** its ridge penalty (1e-3) drove the weights to zero on step advection. It must pass a training check first: the loss falls, and the error is within about 10% of the baseline's own MLP at the same rank and D. Until then P2 is reported for DeepONet only. Even then it is no independent evidence for P2, because it agrees with the linear baseline by construction; DeepONet is the real test. The paper says so.
+- **PCA-Net's ridge (`PCANET_RIDGE`, 2026-12-31, before its runs):** one value per task and D, never per width, chosen on the inner 80/20 split of the training cases (seed 0) that also picks the baseline's regressor. Lowest geometric mean of the inner error over all widths, from 0, 1e-6, 1e-5, 1e-4, 1e-3 (`configs/sweeps/pcanet_ridge.yaml`, `scripts/pcanet_ridge.py`). The validation cases are not used.
+- **Extra seeds (`EXTRA_SEEDS`, 2026-12-31, before their runs):** seeds 3 and 4 for FNO and the transformer (standard parametrisation) on step_adv1d, at every width and D (P1; the transformer at 5,000 and 10,000 steps) and every depth and D (P5). Blocks `width_seeds`, `doubled_width_seeds_step_adv1d_transformer` and `depth_seeds`. The training-length decisions stay on seeds 0 to 2. If a depth check doubles one of these models, add seeds 3 and 4 at 10,000 steps too.
 - **Depth-block width:** one width per task and model: that model's w\* at the task's largest D (16,384; 9,000 for PDEBench, 900 for shallow water) after any width doubling, rounded up to the grid. If w\* is at 1,024, use 1,024 and flag it. The depth block launches once stage 1 and its doublings are done.
 
 ## Rules that never change without the user's explicit agreement
@@ -64,7 +66,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
    - The regressor is picked **once per task and D**, never per rank, on an inner 80/20 split. It is then refit on all D cases.
    - The candidates are `knn`, `ridge`, `ridge_prod` and `mlp` (`nwidth/svd.py`).
    - The argmin of e_proj is never used, because nested bases make it always the full rank.
-3. **Kept word for word:** `P2_RESTATED` (2026-12-23), `BASELINE_CHANGE` (2026-12-28), `TRAINING_LENGTH`, `P1_READING` and `DEPTH_WIDTH` (2026-12-28 and 2026-12-30), `W_STAR_READING` and `PCANET_CHECK` (2026-12-31) in `scripts/predict.py`.
+3. **Kept word for word:** `P2_RESTATED` (2026-12-23), `BASELINE_CHANGE` (2026-12-28), `TRAINING_LENGTH`, `P1_READING` and `DEPTH_WIDTH` (2026-12-28 and 2026-12-30), `W_STAR_READING`, `PCANET_CHECK`, `PCANET_RIDGE` and `EXTRA_SEEDS` (2026-12-31) in `scripts/predict.py`.
 4. **Plan order:** the **minimum** plan runs first. Move to **core** only once P1, P2 and P5 look sound, and once the user has confirmed an 80 GB A100 and about 0.6 TB of free disk.
 5. **No silent fixes:** if a result looks wrong, report it with numbers before changing code, configs or the protocol.
 
@@ -113,7 +115,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **Tests:** all 61 pass on the CPU and on an A100 (2 need a GPU).
 - **Server check run (2026-12-30, A100 80 GB, torch 2.11):** the data match the frozen checksums; bf16 and compile change the error by about 1% or less; the μP coordinate check is flat (output slope 0.04 for FNO, 0.07 for the transformer).
 - **Laptop (CPU only):** The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
-- **Predictions in force:** `predictions/predictions_2026-12-31_minimum.json` (sha256 starts `c361e32309ec`, made from commit `0ad081f`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
+- **Predictions in force:** `predictions/predictions_2026-12-31_minimum_v2.json` (sha256 starts `c361e32309ec`, made from commit `0ad081f`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
 
 | Task | D = 64 | 256 | 1,024 | 4,096 | 16,384 | Slope of log r* (theory) |
 |---|---|---|---|---|---|---|
@@ -135,7 +137,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 ## Open decisions (ask the user; do not settle them alone)
 1. **P7:** settled on 2026-12-31: the shift is in grid steps between the two w\* read by the definition.
 2. **P5 and P6 details:** the definition of the depth gain G(D) and of "grows steadily" are not written in code yet. Agree them before the depth results are read.
-3. **Extra seeds:** 5 instead of 3, at the points that decide the results, once those are known.
+3. **Extra seeds:** settled on 2026-12-31 (`EXTRA_SEEDS`).
 4. **GPU count:** 2–4 A100 80 GB. Use what the user has; ask if unsure.
 
 ## Server workflow
@@ -152,7 +154,7 @@ git config user.email "$(git log -1 --format=%ae)"   # the GitHub no-reply addre
 
 **Check run, before anything long. Report the results to the user and wait for a go-ahead.**
 1. `python -m pytest -q`. It takes about 1 minute, and uses a GPU if one is visible.
-2. `python scripts/predict.py --verify predictions/predictions_2026-12-31_minimum.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
+2. `python scripts/predict.py --verify predictions/predictions_2026-12-31_minimum_v2.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
 3. **GPU smoke run:**
    ```bash
    python scripts/sweep.py configs/sweeps/smoke.yaml > $NW_ROOT/smoke.txt
@@ -178,7 +180,7 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
 ```
 - Run long jobs in their own tmux session, as above, not as a background job of the Claude session, so they survive it.
 - **Progress:** logs are in `$NW_ROOT/logs/stage1/` (one `worker<k>.log` per worker, plus `failed.txt`). Count finished runs with `find $NW_ROOT/runs/minimum -name DONE | wc -l`.
-- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-31_minimum.json`, at any time.
+- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-31_minimum_v2.json`, at any time.
 - **Restarts:** relaunching the same manifest skips finished runs and resumes killed ones from `ckpt.pt`. Rerun the commands in `failed.txt` only after finding the cause.
 
 **Stage 1b, the training-length check (once stage 1 is done):**
@@ -192,13 +194,13 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
 **Stage 2, the depth block (once stage 1b is done):**
 1. `python scripts/analyse.py depth-width minimum` prints the `task_model_overrides` for the depth block. Show them to the user. These come from the frozen rule, so they need no new decision. Paste them into `minimum.yaml`, commit, then:
    ```bash
-   python scripts/sweep.py configs/sweeps/minimum.yaml --blocks depth,steps_check_depth > $NW_ROOT/stage2.txt
+   python scripts/sweep.py configs/sweeps/minimum.yaml --blocks depth,steps_check_depth,depth_seeds > $NW_ROOT/stage2.txt
    ```
 2. When it is done, run `steps-check` again. It leaves the width doublings alone and adds depth doublings where `steps_check_depth` says so. Run those like stage 1b.
 
 **Analysis (`scripts/analyse.py`; CSVs under `$NW_ROOT/sweeps/minimum/analysis/`):**
 - `plateaus minimum`: w\*(D) with its interval. Add `--axis depth` for the saturating depth (P6), and `--stage before` for the other stage.
-- `p1 minimum --predictions predictions/predictions_2026-12-31_minimum.json`: P1 slope, band, interval and verdict.
+- `p1 minimum --predictions predictions/predictions_2026-12-31_minimum_v2.json`: P1 slope, band, interval and verdict.
 - `p7 minimum`: the μP shift, after and before, with `matched_steps`.
 - **Not written yet:** P3 (training against validation error past w\*), P4 (effective rank), P5 (depth gain) and the figures. Agree them with the user.
 

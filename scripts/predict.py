@@ -345,6 +345,31 @@ PCANET_CHECK = {
 }
 
 
+PCANET_RIDGE = {
+    "agreed_on": "2026-12-31",
+    "rule": ("PCA-Net's ridge penalty is chosen once per task and D, never per width, on the inner split of the "
+             "training cases that also picks the baseline's regressor: train on 80% of the D cases of seed 0, "
+             "score on the other 20%. The penalty with the lowest geometric mean of that error over all widths is "
+             "used at every width and seed. The validation cases, which decide the verdicts, are not used."),
+    "candidates": [0.0, 1e-6, 1e-5, 1e-4, 1e-3],
+    "steps": 5000,
+    "why": ("No single value works at every D: with none PCA-Net overfits at small D, and with 1e-5 the error on "
+            "heat1d is held up at large D (PCANET_CHECK; test on 2026-12-31 at D = 64, 1,024 and 16,384)."),
+    "recorded": "Before any run of the choice (configs/sweeps/pcanet_ridge.yaml, scripts/pcanet_ridge.py).",
+}
+
+EXTRA_SEEDS = {
+    "agreed_on": "2026-12-31",
+    "rule": ("Seeds 3 and 4 are added to seeds 0 to 2 for FNO and the transformer on step_adv1d, standard "
+             "parametrisation: at every width and D (P1; for the transformer at 5,000 and 10,000 steps, because "
+             "its width series is doubled), and at every depth and D of the depth block (P5)."),
+    "why": ("The proposal plans 5 seeds at the points that decide P1 and P5. With 3 seeds the definition of w* "
+            "picks too wide a width in about 36% of draws from a flat plateau, with 5 in about 24%."),
+    "recorded": "After the 3-seed results at 5,000 steps had been seen, before any run with seeds 3 and 4.",
+    "training_length": "The training-length checks and their decisions stay on seeds 0 to 2.",
+}
+
+
 def build_predictions(results: dict) -> dict:
     smooth = [t for t, r in results.items() if r["expected_decay"] in SMOOTH]
     transport = [t for t, r in results.items() if r["expected_decay"] not in SMOOTH]
@@ -440,7 +465,8 @@ def main(argv=None) -> Path:
             "baseline_change": {**BASELINE_CHANGE, "evidence_file": args.evidence and Path(args.evidence).name,
                                 "evidence": evidence},
             "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH, "w_star_reading": W_STAR_READING,
-            "pcanet_check": PCANET_CHECK, "tasks": results, "predictions": build_predictions(results)}
+            "pcanet_check": PCANET_CHECK, "pcanet_ridge": PCANET_RIDGE, "extra_seeds": EXTRA_SEEDS,
+            "tasks": results, "predictions": build_predictions(results)}
     seal(body)
     out.write_text(json.dumps(body, indent=1), encoding="utf-8")
     print(f"wrote {out}")
@@ -477,7 +503,8 @@ def from_frozen(path) -> dict:
             "results_from": {"file": Path(path).name, "sha256": old["sha256"], "created": old["created"]},
             **{k: old[k] for k in keep},
             "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH, "w_star_reading": W_STAR_READING,
-            "pcanet_check": PCANET_CHECK, "predictions": build_predictions(old["tasks"])}
+            "pcanet_check": PCANET_CHECK, "pcanet_ridge": PCANET_RIDGE, "extra_seeds": EXTRA_SEEDS,
+            "predictions": build_predictions(old["tasks"])}
     return seal(body)
 
 

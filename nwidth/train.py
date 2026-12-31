@@ -170,6 +170,14 @@ def run(cfg: dict, seed: int, run_dir: Path, stop_after: int | None = None, log=
     data = load_task(cfg["task"])
     D = int(cfg["data"]["D"])
     idx = subsample(len(data["train_u"]), D, seed)
+    if cfg["data"].get("inner_split"):
+        # Choosing a setting: train on 80% of the D cases and score on the other 20%, the split that
+        # picks the baseline's regressor (svd.rank_curves). The validation and test sets are not used.
+        perm = np.random.default_rng([seed, 1]).permutation(D)
+        n_va = max(1, int(round(0.2 * D)))
+        held, idx = idx[perm[:n_va]], idx[perm[n_va:]]
+        D = len(idx)
+        data = {**data, **{f"{s}_{x}": data[f"train_{x}"][held] for s in ("val", "test") for x in ("a", "u")}}
     tr_a, tr_u = data["train_a"][idx], data["train_u"][idx]
     norm = Normalizer.fit(tr_a, tr_u)
     A, U = torch.from_numpy(norm.a(tr_a)), torch.from_numpy(norm.u(tr_u))
@@ -281,7 +289,7 @@ def run(cfg: dict, seed: int, run_dir: Path, stop_after: int | None = None, log=
     _, feats = predict(model, VA[:512], device, amp, features=True)
     pred_te = norm.u_inv(predict(model, TA, device, amp))
     final = {
-        "run_id": run_dir.name, "seed": seed, "D": D, "task": cfg["task"]["name"], "model": mcfg["name"],
+        "run_id": run_dir.name, "seed": seed, "D": int(cfg["data"]["D"]), "task": cfg["task"]["name"], "model": mcfg["name"],
         "width": mcfg["width"], "depth": mcfg["depth"], "param": tcfg["param"], "lr": tcfg["lr"],
         "steps": steps, "diverged": diverged, "n_params": meta["n_params"], "flops_per_step": fps,
         "train_err": rel_err(pred_tr, tr_u[:n_ev]), "val_err": rel_err(pred_va, data["val_u"]),

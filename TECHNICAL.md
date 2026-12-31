@@ -169,7 +169,7 @@ mkdir -p $NW_ROOT/predictions && cp predictions/*.json $NW_ROOT/predictions/   #
 python scripts/sweep.py configs/sweeps/minimum.yaml --dry-run      #    run count and GPU-hours
 python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup,steps_check,steps_check_mup > stage1.txt  # 2. stage 1
 bash scripts/launch.sh stage1.txt --gpus 0-7 --per-gpu 4           # 3. run on the server
-python scripts/summarize.py minimum --predictions $NW_ROOT/predictions/predictions_2026-12-31_minimum.json  # 4. results and P2
+python scripts/summarize.py minimum --predictions $NW_ROOT/predictions/predictions_2026-12-31_minimum_v2.json  # 4. results and P2
 python scripts/analyse.py steps-check minimum --write              # 5. doubled blocks, if any (then run them)
 python scripts/analyse.py depth-width minimum                      # 6. depth widths; then stage 2: depth,steps_check_depth
 python -m pytest                                                # tests
@@ -183,5 +183,5 @@ python -m pytest                                                # tests
   - Depth-μP.
 - **Decided on 2026-12-23:** the definition of r*(D) and the restated P2 (see "Diagnostics"). The heat1d initial data stays as it is (64 random coefficients).
 - **Decided on 2026-12-28:** ridge with products in the baseline; PCA-Net in the width blocks (no new P2 restatement); minimum plan first. The minimum predictions are frozen in `predictions/predictions_2026-12-28_minimum.json`, made on the laptop, with the change and laptop evidence inside. Each task's data checksum is in the file; on the server, check that it matches before training.
-- **Decided on 2026-12-28 and 2026-12-30:** the training-length check and doubling rule, verdicts on "after" with "before" next to them, P7 also at matched steps, the P1 reading and the depth-block width (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH`). The predictions in force are `predictions/predictions_2026-12-31_minimum.json`: the r*(D) of the 2026-12-28 file, checked by checksum, with these rules.
+- **Decided on 2026-12-28 and 2026-12-30:** the training-length check and doubling rule, verdicts on "after" with "before" next to them, P7 also at matched steps, the P1 reading and the depth-block width (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH`). The predictions in force are `predictions/predictions_2026-12-31_minimum_v2.json`: the r*(D) of the 2026-12-28 file, checked by checksum, with these rules.
 - **Git:** the repo is public on GitHub (`serrysibaee/nwidth-plateau`); runs record the commit they were made from.

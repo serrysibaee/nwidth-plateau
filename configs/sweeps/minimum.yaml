@@ -169,3 +169,33 @@ blocks:
       model.width: [16, 32, 64, 128, 256, 512, 1024]
       data.D: [64, 256, 1024, 4096, 16384]
     est_minutes: 5
+  # Extra seeds (EXTRA_SEEDS in scripts/predict.py, 2026-12-31): seeds 3 and 4 for FNO and the
+  # transformer on step advection, at every width and D (P1) and every depth and D (P5). The
+  # transformer's width series is doubled, so it gets them at both step counts. If a depth check
+  # doubles one of these models, its depth series needs seeds 3 and 4 at 10,000 steps too.
+  - name: width_seeds
+    from: width
+    tasks: [step_adv1d]
+    models: [fno, transformer]
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: from_task
+    seeds: [3, 4]
+    est_minutes: 2.5
+  - name: doubled_width_seeds_step_adv1d_transformer
+    from: doubled_width_step_adv1d_transformer
+    role: doubled
+    grid:
+      model.width: [16, 32, 64, 128, 256, 512, 1024]
+      data.D: from_task
+    seeds: [3, 4]
+    est_minutes: 5
+  - name: depth_seeds
+    from: depth
+    tasks: [step_adv1d]
+    models: [fno, transformer]
+    grid:
+      model.depth: [2, 4, 8, 16, 32]
+      data.D: from_task
+    seeds: [3, 4]
+    est_minutes: 4

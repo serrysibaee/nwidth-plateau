@@ -126,6 +126,24 @@ def test_steps_check_and_doubling_plan():
     assert {(g[2], g[3]) for g in got} == {(w, D) for w in WIDTHS for D in DS} and len(got) == 7 * 5 * 3
 
 
+def test_seeds_added_later_do_not_change_a_training_length_decision():
+    rows = runs(noise=0.0) + runs(Ds=[16384], widths=[1024], steps=10000, roles=("steps_check",), scale=0.9, noise=0.0)
+    late = runs(seeds=(3, 4), scale=0.5, noise=0.0)
+    a, b = analysis.steps_check(rows)[0], analysis.steps_check(rows + late)[0]
+    assert a["decision"] == b["decision"] == "double" and a["improvement"] == b["improvement"] and b["n_base"] == 3
+    assert {r["n_seeds"] for r in analysis.plateaus(analysis.stage(rows + late, "before"))} == {5}
+
+
+def test_pcanet_ridge_is_one_value_per_task_and_D():
+    import pcanet_ridge
+    err = {0.0: {16: 0.1, 1024: 0.9}, 1e-5: {16: 0.2, 1024: 0.2}}  # width 16 alone would pick 0
+    rs = [{"task": "heat1d", "D": 64, "width": w, "ridge": r, "err": e} for r, by in err.items() for w, e in by.items()]
+    got = pcanet_ridge.choose(rs, [16, 1024], [0.0, 1e-5])
+    assert len(got) == 1 and got[0]["ridge"] == 1e-5
+    with pytest.raises(SystemExit):
+        pcanet_ridge.choose(rs[:-1], [16, 1024], [0.0, 1e-5])
+
+
 def test_w_star_is_the_smallest_width_within_seed_noise_of_the_best():
     # The error falls to width 64 and rises again, as at small D: the hinge fit is far off, the definition is not.
     mean = np.array([0.4, 0.2, 0.1, 0.101, 0.3, 1.0, 3.0])

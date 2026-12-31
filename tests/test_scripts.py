@@ -36,7 +36,9 @@ def test_sweep_blocks_split_the_manifest(tmp_path):
     Path(path).write_text(yaml.safe_dump(spec, sort_keys=False), encoding="utf-8")
     every = sweep.main([path, "--dry-run"])
     stage1 = sweep.main([path, "--dry-run", "--blocks", "width,mup,steps_check,steps_check_mup"])
-    stage2 = sweep.main([path, "--dry-run", "--blocks", "depth,steps_check_depth"])
+    seeds = sweep.main([path, "--dry-run", "--blocks", "width_seeds"])
+    assert len(seeds) == 2 * 7 * 5 * 2 and all(line.endswith(("--seed 3", "--seed 4")) for line in seeds)
+    stage2 = sweep.main([path, "--dry-run", "--blocks", "depth,steps_check_depth,depth_seeds"]) + seeds
     assert len(stage1) == 840 + 210 + 24 + 6 and sorted(stage1 + stage2) == sorted(every)
     with pytest.raises(SystemExit):
         sweep.main([path, "--dry-run", "--blocks", "nosuchblock"])

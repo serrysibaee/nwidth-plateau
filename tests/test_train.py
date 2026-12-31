@@ -45,6 +45,26 @@ def test_run_writes_everything_and_skips_when_done(tmp_path, model):
     assert train.main(["--config", str(cfg), "--seed", "0", "--run-dir", str(rd)]) == "skipped"
 
 
+def test_inner_split_uses_only_the_training_cases_of_the_run(tmp_path, monkeypatch):
+    cfg = write_cfg(tmp_path, {"name": "pcanet", "width": 8, "depth": 2, "r_out": 4})
+    raw = yaml.safe_load(cfg.read_text())
+    raw["data"]["inner_split"] = True
+    cfg.write_text(yaml.safe_dump(raw))
+    real = train.load_task
+
+    def no_validation(task):
+        d = dict(real(task))
+        for k in ("val_a", "val_u", "test_a", "test_u"):
+            d[k] = np.full_like(d[k], np.nan)  # any use would make the error NaN
+        return d
+
+    monkeypatch.setattr(train, "load_task", no_validation)
+    rd = tmp_path / "inner"
+    assert train.main(["--config", str(cfg), "--seed", "0", "--run-dir", str(rd)]) == "done"
+    final = json.loads((rd / "final.json").read_text())
+    assert np.isfinite(final["val_err"]) and final["D"] == 64
+
+
 def test_killed_run_resumes_to_the_same_result(tmp_path):
     cfg = write_cfg(tmp_path, {"name": "fno", "width": 8, "depth": 2, "modes": 8}, ckpt_every=10)
     a, b = tmp_path / "straight", tmp_path / "killed"
