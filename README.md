@@ -16,14 +16,14 @@ Run everything from this folder. PDEBench files go in `$NW_ROOT/pdebench/`.
 ```bash
 python scripts/predict.py --sweep configs/sweeps/minimum.yaml --tag minimum --evidence <file>   # 1. freeze predictions first
 python scripts/predict.py --from predictions/<frozen file> --tag minimum   #    a rule change with the same r*
-python scripts/predict.py --verify predictions/predictions_2026-12-30_minimum_v2.json              #    same data here?
+python scripts/predict.py --verify predictions/predictions_2026-12-31_minimum.json              #    same data here?
 python scripts/sweep.py configs/sweeps/minimum.yaml --blocks width,mup,steps_check,steps_check_mup > stage1.txt   # 2. configs
 python scripts/sweep.py configs/sweeps/minimum.yaml --dry-run    #    run count and GPU-hours
 bash scripts/launch.sh stage1.txt --gpus 0-7 --per-gpu 4         # 3. run on the server
-python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-30_minimum_v2.json   # 4. table + P2 check
+python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-31_minimum.json   # 4. table + P2 check
 python scripts/analyse.py steps-check minimum [--write]          # 5. training-length check, doubled blocks
 python scripts/analyse.py depth-width minimum                    # 6. the depth block's widths (then stage 2)
-python scripts/analyse.py p1 minimum --predictions predictions/predictions_2026-12-30_minimum_v2.json   # P1; also plateaus, p7
+python scripts/analyse.py p1 minimum --predictions predictions/predictions_2026-12-31_minimum.json   # P1; also plateaus, p7
 ```
 
 A single run: `python -m nwidth.train --config X --seed S [--set model.width=64]`.
@@ -59,5 +59,6 @@ predictions/        copies of frozen predictions files (the originals are in $NW
 - Not yet tested: the PDEBench loaders (no files yet), Depth-muP.
 - r*(D), decided on 2026-12-23: the proposal's `argmin_r e_CV(r, D)` always returns the full rank, because the bases are nested. r*(D) is now the smallest rank within 2% (frozen; 1% and 5% only as a sensitivity check) of the minimum validation error of a rank-r surrogate: POD basis of the D training cases, coefficients predicted by one regressor (k-NN, ridge, ridge with products or an MLP, picked once per task and D on an inner split), then reconstructed. See the docstring of `nwidth/svd.py`.
 - Baseline change, 2026-12-28 (see `BASELINE_CHANGE` in `scripts/predict.py`): ridge with products (input features times the scalar input, κ or the speed, to the powers 1–3) added as a fourth candidate, because FNO beat the old baseline by 12–13x on heat in the laptop rerun. With it the heat control holds on the laptop data; an exact-feature check shows linear reconstruction was not the limit. PCA-Net is in the width blocks. The minimum predictions were frozen in `predictions/predictions_2026-12-28_minimum.json`.
-- Rules of 2026-12-28 and 2026-12-30 (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH` in `scripts/predict.py`): a training-length check at the widest width (or deepest depth) and the largest D, with the whole task and model doubled (every width or depth, every D) if twice the steps gain 5% or more; verdicts read after any doubling, with "before" next to them; the P1 band from the data (0.142–0.568 on step advection), with edge widths left out and a bootstrap interval; the depth-block width per task and model at the largest D. The predictions in force are `predictions/predictions_2026-12-30_minimum_v2.json`: the same r*(D), with these rules.
+- Rules of 2026-12-28 and 2026-12-30 (`TRAINING_LENGTH`, `P1_READING`, `DEPTH_WIDTH` in `scripts/predict.py`): a training-length check at the widest width (or deepest depth) and the largest D, with the whole task and model doubled (every width or depth, every D) if twice the steps gain 5% or more; verdicts read after any doubling, with "before" next to them; the P1 band from the data (0.142–0.568 on step advection), with edge widths left out and a bootstrap interval; the depth-block width per task and model at the largest D. The predictions in force are `predictions/predictions_2026-12-31_minimum.json`: the same r*(D), with these rules.
+- w*(D), changed on 2026-12-31 after the 5,000-step runs of stage 1 were seen (`W_STAR_READING`): the smallest width within seed noise of the best width at that D, for P1, P5-P7 and the depth widths. The hinge-fit values are reported next to it.
 - P2, restated on 2026-12-23 (see `P2_RESTATED` in `scripts/predict.py`): claimed for linear-decoder models (DeepONet, PCA-Net); heat1d is the control; on step advection an FNO or transformer beating the baseline by more than 2x is read as nonlinear reconstruction (Lanthaler et al., ICLR 2023).

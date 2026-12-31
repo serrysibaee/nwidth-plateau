@@ -126,6 +126,20 @@ def test_steps_check_and_doubling_plan():
     assert {(g[2], g[3]) for g in got} == {(w, D) for w in WIDTHS for D in DS} and len(got) == 7 * 5 * 3
 
 
+def test_w_star_is_the_smallest_width_within_seed_noise_of_the_best():
+    # The error falls to width 64 and rises again, as at small D: the hinge fit is far off, the definition is not.
+    mean = np.array([0.4, 0.2, 0.1, 0.101, 0.3, 1.0, 3.0])
+    E = mean[:, None] * np.array([0.98, 1.0, 1.02])
+    p = analysis.plateau(WIDTHS, E)
+    assert p["w_star"] == p["best"] == 64 and p["edge"] == "" and p["hinge_grid"] != 64
+    E[1] = [0.1, 0.101, 0.102]  # width 32 is now within one standard deviation (0.002) of the best
+    assert analysis.plateau(WIDTHS, E)["w_star"] == 32
+    # Every reading uses it: here the depth-block width.
+    rows = [{**r, "val_err": mean[WIDTHS.index(r["width"])] * (0.98 + 0.02 * r["seed"])} for r in runs()]
+    got = analysis.depth_widths(rows, {"step_adv1d": 16384}, ["fno"], 1e-3)[0]
+    assert got["width"] == 64 and got["width_hinge"] != 64
+
+
 def test_after_a_doubling_each_curve_has_one_step_count():
     rows = runs() + runs(steps=10000, roles=("doubled",), scale=0.8)
     assert {r["steps"] for r in analysis.plateaus(analysis.stage(rows, "after"))} == {"10000"}
@@ -133,8 +147,9 @@ def test_after_a_doubling_each_curve_has_one_step_count():
 
 
 def test_depth_check_doubles_every_depth_and_after_is_per_axis():
-    width = runs()  # the width block, FNO at depth 4
-    depth = runs(axis="depth", width=128, w_star=lambda D: 8.0)  # saturates at depth 8; shares depth 4, w128
+    # No noise: with 3 seeds the definition of w* overshoots a flat plateau in part of the noisy draws.
+    width = runs(noise=0.0)  # the width block, FNO at depth 4
+    depth = runs(axis="depth", width=128, w_star=lambda D: 8.0, noise=0.0)  # saturates at depth 8; shares depth 4, w128
     depth = [r for r in depth if r["depth"] != 4]
     check = runs(axis="depth", width=128, depths=[32], Ds=[16384], steps=10000, roles=("steps_check",), scale=0.8,
                  w_star=lambda D: 8.0)
@@ -159,8 +174,8 @@ def test_depth_check_doubles_every_depth_and_after_is_per_axis():
 
 
 def test_p7_reports_shift_and_matched_steps():
-    sp = runs(w_star=lambda D: 64.0)
-    mup = runs(param="mup", w_star=lambda D: 128.0)
+    sp = runs(w_star=lambda D: 64.0, noise=0.0)
+    mup = runs(param="mup", w_star=lambda D: 128.0, noise=0.0)
     mup_doubled = runs(param="mup", widths=[128, 256, 512, 1024], steps=10000, roles=("doubled",),
                        w_star=lambda D: 128.0, scale=0.9)
     rows = sp + mup + mup_doubled
@@ -183,8 +198,8 @@ def test_p1_slope_band_edges_and_interval():
     assert abs(p1["step_adv1d"]["pass_band"][0] - 0.142) < 0.001 and abs(p1["step_adv1d"]["pass_band"][1] - 0.568) < 0.001
     assert p1["step_adv1d"]["slope_test"] and not p1["heat1d"]["slope_test"]
     # Plateau at 48 (D/64)^0.3, except at the largest D, where it is beyond the grid.
-    rows = runs(w_star=lambda D: 2000 if D == 16384 else 48 * (D / 64) ** 0.3)
-    rows += runs(model="transformer", depth=6, w_star=lambda D: 64.0)  # the same at every D
+    rows = runs(w_star=lambda D: 5000 if D == 16384 else 48 * (D / 64) ** 0.3, noise=0.0)
+    rows += runs(model="transformer", depth=6, w_star=lambda D: 64.0, noise=0.0)  # the same at every D
     rows += runs(task="heat1d", w_star=lambda D: 64.0)
     got = {(r["task"], r["model"]): r for r in analysis.p1_table(rows, pred, 1e-3)}
     fno = got[("step_adv1d", "fno")]

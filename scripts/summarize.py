@@ -129,7 +129,9 @@ def p2_table(rows: list[dict], predictions: dict) -> list[dict]:
         kind = "linear" if model in linear else "nonlinear" if model in nonlinear else "unknown"
         out.append({"task": task, "D": D, "model": model, "decoder": kind, "width": w, "depth": d,
                     "steps": steps, "n_seeds": len(vals), "val_err": val, "e_reg_at_r_star": e,
-                    "beats_by": e / val, "verdict": p2_verdict(task, kind, val, e, p2)})
+                    "beats_by": e / val,
+                    "verdict": "not read: PCA-Net has not passed its training check"
+                    if model == "pcanet" and "pcanet_check" in predictions else p2_verdict(task, kind, val, e, p2)})
     return out
 
 

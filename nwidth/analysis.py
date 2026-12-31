@@ -2,6 +2,11 @@
 TRAINING_LENGTH, P1_READING, DEPTH_WIDTH): plateau widths w*(D), saturating depths, the P1
 slope, P7 at matched step counts, the training-length check and the depth-block width.
 
+w*(D) is read by its definition (W_STAR_READING, 2026-12-31): the smallest width whose seed-mean
+validation error is within one seed standard deviation of the best width's
+(diagnostics.plateau_by_noise). The hinge fit used until then assumes the error stays flat past
+w*; its values are kept next to the new ones (the *hinge* columns).
+
 The functions take run rows as scripts/summarize.py collects them: one dict per finished
 run, with task, model, param, width, depth, D, lr, seed, steps, val_err, `roles` (the roles of
 the blocks the run belongs to, "main" for a block with no role), `doubled_axes` (the axes of
@@ -94,10 +99,25 @@ def edge(w: float, grid) -> str:
     return "smallest" if w == grid[0] else "largest" if w == grid[-1] else ""
 
 
+def definition_boot(xs, E, n_boot=N_BOOT, rng=None) -> np.ndarray:
+    """w* by the definition for n_boot bootstrap draws: at each width, the seeds are resampled."""
+    rng = np.random.default_rng(0) if rng is None else rng
+    return np.array([plateau_by_noise(xs, np.take_along_axis(E, rng.integers(0, E.shape[1], E.shape), 1))
+                     for _ in range(n_boot)])
+
+
+def _quantiles(x) -> tuple[float, float]:
+    lo, hi = np.quantile(x, [(1 - LEVEL) / 2, 1 - (1 - LEVEL) / 2])
+    return float(lo), float(hi)
+
+
 def plateau(xs, E, seed: int = 0) -> dict:
-    est, lo, hi = hinge_plateau_ci(xs, E, N_BOOT, LEVEL, seed)
-    return {"w_star": est, "w_lo": lo, "w_hi": hi, "edge": edge(est, xs), "w_star_grid": round_up(est, xs),
-            "w_star_nearest": nearest(est, xs), "w_noise": plateau_by_noise(xs, E), "n_seeds": E.shape[1]}
+    w = plateau_by_noise(xs, E)
+    lo, hi = _quantiles(definition_boot(xs, E, rng=np.random.default_rng(seed)))
+    h, h_lo, h_hi = hinge_plateau_ci(xs, E, N_BOOT, LEVEL, seed)
+    return {"w_star": w, "w_lo": lo, "w_hi": hi, "edge": edge(w, xs), "best": int(xs[int(np.argmin(E.mean(1)))]),
+            "w_hinge": h, "hinge_lo": h_lo, "hinge_hi": h_hi, "hinge_grid": round_up(h, xs),
+            "hinge_nearest": nearest(h, xs), "hinge_edge": edge(h, xs), "n_seeds": E.shape[1]}
 
 
 def plateaus(rows: list[dict], axis: str = "width") -> list[dict]:
@@ -113,11 +133,20 @@ def plateaus(rows: list[dict], axis: str = "width") -> list[dict]:
     return out
 
 
-def p1_slope(by_D: dict, seed: int = 0) -> dict:
+def p1_slope(by_D: dict, seed: int = 0, method: str = "definition") -> dict:
     """Slope of log w*(D) against log D over the D whose w* is not at an edge of the width grid,
-    with a bootstrap interval: seeds resampled at each width and D."""
+    with a bootstrap interval: seeds resampled at each width and D. method is "definition" (the
+    reading in force) or "hinge" (the one before 2026-12-31)."""
+    if method == "definition":
+        read = plateau_by_noise
+        boot = definition_boot
+    elif method == "hinge":
+        read = lambda xs, E: hinge_plateau(xs, E.mean(1))  # noqa: E731
+        boot = hinge_plateau_boot
+    else:
+        raise ValueError(f"unknown method {method!r}")
     Ds = sorted(by_D)
-    w = {D: hinge_plateau(by_D[D][0], by_D[D][2].mean(1)) for D in Ds}
+    w = {D: read(by_D[D][0], by_D[D][2]) for D in Ds}
     edges = {D: edge(w[D], by_D[D][0]) for D in Ds}
     kept = [D for D in Ds if not edges[D]]
     out = {"D_used": kept, "D_at_edge": {D: e for D, e in edges.items() if e}, "w_star": w,
@@ -126,44 +155,47 @@ def p1_slope(by_D: dict, seed: int = 0) -> dict:
     if len(kept) < 2:
         return out
     rng = np.random.default_rng(seed)
-    boots = np.stack([hinge_plateau_boot(by_D[D][0], by_D[D][2], N_BOOT, rng) for D in kept], 1)
+    boots = np.stack([boot(by_D[D][0], by_D[D][2], N_BOOT, rng) for D in kept], 1)
     x = np.log(np.asarray(kept, dtype=float))
-    slopes = np.polyfit(x, np.log(boots).T, 1)[0]
-    lo, hi = np.quantile(slopes, [(1 - LEVEL) / 2, 1 - (1 - LEVEL) / 2])
-    out.update(slope=loglog_slope(kept, [w[D] for D in kept]), slope_lo=float(lo), slope_hi=float(hi))
+    lo, hi = _quantiles(np.polyfit(x, np.log(boots).T, 1)[0])
+    out.update(slope=loglog_slope(kept, [w[D] for D in kept]), slope_lo=lo, slope_hi=hi)
     return out
 
 
+def _p1_verdict(s: dict, band, tested: bool) -> str:
+    if len(s["D_used"]) < 2:
+        return "not measurable: fewer than 2 D with w* inside the width grid"
+    if not tested:
+        return "reported only"
+    if len({s["w_star_nearest"][D] for D in s["D_used"]}) == 1:
+        return "P1 FAILS: w* is the same at every D"
+    if band[0] <= s["slope"] <= band[1]:
+        return "P1 holds: slope inside the band"
+    return "P1 FAILS: slope outside the band"
+
+
 def p1_table(rows: list[dict], predictions: dict, lr0: float) -> list[dict]:
-    """P1 as frozen: for each width series of the standard parametrisation at the default learning
-    rate, the slope against the band from half to twice the slope of log r*(D) from the data."""
+    """P1: for each width series of the standard parametrisation at the default learning rate, the
+    slope against the band from half to twice the slope of log r*(D) from the data. The slope and
+    verdict by the hinge fit, the reading before 2026-12-31, are given next to it."""
     p1 = predictions["predictions"]["P1"]
     out = []
     for (task, model, param, depth, lr), by_D in sorted(width_series(rows).items()):
         if param != "sp" or lr != lr0 or task not in p1["per_task"]:
             continue
         info = p1["per_task"][task]
-        s = p1_slope(by_D)
-        lo, hi = info["pass_band"]
+        band = info["pass_band"]
         tested = info["slope_test"] and model in p1["tested_models"]
-        same = len(s["D_used"]) >= 2 and len({s["w_star_nearest"][D] for D in s["D_used"]}) == 1
-        if len(s["D_used"]) < 2:
-            verdict = "not measurable: fewer than 2 D with w* inside the width grid"
-        elif not tested:
-            verdict = "reported only"
-        elif same:
-            verdict = "P1 FAILS: w* is the same at every D"
-        elif lo <= s["slope"] <= hi:
-            verdict = "P1 holds: slope inside the band"
-        else:
-            verdict = "P1 FAILS: slope outside the band"
+        s, h = p1_slope(by_D), p1_slope(by_D, method="hinge")
+        text = lambda d: " ".join(f"{D}:{d[D]:.0f}" for D in sorted(d))  # noqa: E731
         out.append({"task": task, "model": model, "depth": depth, "slope": s["slope"], "slope_lo": s["slope_lo"],
-                    "slope_hi": s["slope_hi"], "band_lo": lo, "band_hi": hi,
+                    "slope_hi": s["slope_hi"], "band_lo": band[0], "band_hi": band[1],
                     "r_star_slope": info["slope_from_data"], "theory_slope": info["slope_from_theory"],
                     "D_used": " ".join(map(str, s["D_used"])),
                     "D_at_edge": " ".join(f"{D}:{e}" for D, e in s["D_at_edge"].items()),
-                    "w_star_by_D": " ".join(f"{D}:{s['w_star'][D]:.0f}" for D in sorted(s["w_star"])),
-                    "verdict": verdict})
+                    "w_star_by_D": text(s["w_star"]), "verdict": _p1_verdict(s, band, tested),
+                    "hinge_slope": h["slope"], "hinge_by_D": text(h["w_star"]),
+                    "hinge_verdict": _p1_verdict(h, band, tested)})
     return out
 
 
@@ -184,8 +216,8 @@ def _steps_text(by_w: dict) -> str:
 
 def p7_table(rows: list[dict], lr0: float) -> list[dict]:
     """The plateau shift under muP, for each task, model and D with a width series under both
-    parametrisations: in width steps of the grid (each a factor of 2), between w* rounded to the
-    nearest grid width, and as log2 of the ratio of the fitted w*. matched_steps says whether both
+    parametrisations, both read by the definition of w*: in width steps of the grid (each a factor
+    of 2). hinge_shift is the shift by the hinge fit, the reading before 2026-12-31. matched_steps says whether both
     series ran with the same steps; where only one of them was doubled, the 'before' stage is the
     comparison at matched step counts."""
     s = width_series(rows)
@@ -203,7 +235,8 @@ def p7_table(rows: list[dict], lr0: float) -> list[dict]:
             mup, sp = plateau(xs, E), plateau(xs0, E0)
             st_mup = _steps_by_width(rows, task, model, "mup", depth, D)
             st_sp = _steps_by_width(rows, task, model, "sp", sp_keys[0][3], D)
-            shift = int(round(np.log2(mup["w_star_nearest"] / sp["w_star_nearest"])))
+            shift = int(round(np.log2(mup["w_star"] / sp["w_star"])))
+            hinge = int(round(np.log2(mup["hinge_nearest"] / sp["hinge_nearest"])))
             if mup["edge"] == "largest" and sp["edge"] != "largest":
                 reading = "muP: no plateau inside the width grid"
             elif abs(shift) <= 1:
@@ -212,7 +245,7 @@ def p7_table(rows: list[dict], lr0: float) -> list[dict]:
                 reading = "moves by more than one width step"
             out.append({"task": task, "model": model, "D": D, "w_star_sp": sp["w_star"], "w_star_mup": mup["w_star"],
                         "edge_sp": sp["edge"], "edge_mup": mup["edge"], "shift_width_steps": shift,
-                        "shift_log2": float(np.log2(mup["w_star"] / sp["w_star"])), "steps_sp": _steps_text(st_sp),
+                        "hinge_shift": hinge, "steps_sp": _steps_text(st_sp),
                         "steps_mup": _steps_text(st_mup), "matched_steps": st_sp == st_mup, "reading": reading})
     return out
 
@@ -265,9 +298,9 @@ def doubling_plan(rows: list[dict], checks: list[dict]) -> list[dict]:
 
 
 def depth_widths(rows: list[dict], tasks: dict, models, lr0: float) -> list[dict]:
-    """The depth-block width of each task and model: w* at the task's largest D, from the hinge fit
-    to the standard-parametrisation width series (after any width doubling), rounded up to the
-    grid. tasks maps each task name to its largest D."""
+    """The depth-block width of each task and model: w* at the task's largest D, by its definition,
+    from the standard-parametrisation width series (after any width doubling). width_hinge is the
+    width by the rule before 2026-12-31. tasks maps each task name to its largest D."""
     s = width_series(stage(rows, "after", "width"))
     out = []
     for task, D_max in sorted(tasks.items()):
@@ -282,5 +315,6 @@ def depth_widths(rows: list[dict], tasks: dict, models, lr0: float) -> list[dict
             p = plateau(widths, E)
             note = {"largest": "w* at the largest width: no plateau inside the grid, the largest width is used",
                     "smallest": "w* at the smallest width"}.get(p["edge"], "")
-            out.append({**row, "depth_in_width_block": keys[0][3], **p, "width": p["w_star_grid"], "note": note})
+            out.append({**row, "depth_in_width_block": keys[0][3], **p, "width": int(p["w_star"]), "width_hinge": p["hinge_grid"],
+                    "note": note})
     return out

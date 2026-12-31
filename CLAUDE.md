@@ -9,7 +9,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **How to report:** short, precise Markdown with tables for numbers, in plain language. Give a recommendation, not a survey of options. Report failures and caveats plainly, with the numbers.
 
 ## Predictions (frozen in `predictions/`, built by `scripts/predict.py`)
-**The file in force is `predictions/predictions_2026-12-30_minimum_v2.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30. It replaces `predictions_2026-12-30_minimum.json` (same day, before any server run), whose doubling rule covered only the widths from w\* up.
+**The file in force is `predictions/predictions_2026-12-31_minimum.json`.** It has the r\*(D) of `predictions_2026-12-28_minimum.json`, unchanged and checked by checksum, plus the rules agreed on 2026-12-28 and 2026-12-30. It adds the w\* reading and the PCA-Net check of 2026-12-31, both made **after** the 5,000-step runs of stage 1 were seen. The file frozen before stage 1 is `predictions_2026-12-30_minimum_v2.json`; it replaced `predictions_2026-12-30_minimum.json` (same day, before any server run), whose doubling rule covered only the widths from w\* up.
 
 | | Statement | Fails if |
 |---|---|---|
@@ -43,10 +43,16 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
   - The saturating depth that P5 and P6 read is refitted on "after".
 - **P1 reading:**
   - The slope test applies to the transport tasks (step_adv1d), for FNO and the transformer, each on its own. The heat slope and the other models' slopes are reported only.
-  - w\*(D) comes from the hinge fit. A D whose w\*, rounded to the nearest grid width in log scale, is 16 or 1,024 is flagged and left out of the fit.
+  - w\*(D) is read by its definition since 2026-12-31 (next item), not by the hinge fit. A D whose w\*, rounded to the nearest grid width in log scale, is 16 or 1,024 is flagged and left out of the fit.
   - A 90% bootstrap interval of the slope, resampling seeds at each width and D, is reported next to the band.
   - "Same at every D" uses the nearest grid width.
   - Theory's 0.5 is kept as a reference only.
+- **w\* reading (`W_STAR_READING`, 2026-12-31, after seeing stage 1):** w\*(D) is the smallest width whose seed-mean error is within one seed standard deviation of the best width's (`plateau_by_noise`). It is used everywhere: P1, both curves in P7, the saturating depth in P5 and P6, and the depth-block width. Always report the hinge-fit value next to it.
+  - **Why:** at small D the error rises again with width, and the hinge fit assumes it stays flat (FNO, step, D = 256: definition 32, hinge 704).
+  - **Effect on the 5,000-step runs:** P1 slope for FNO 0.55 (hinge −0.42), for the transformer 0.45 (hinge 0.09); both verdicts go from fails to holds. FNO step-advection depth width 128 → 512.
+  - **Caveat:** in fake data with a flat plateau, the definition picks too wide a w\* in about 36% of draws with 3 seeds and 24% with 5, and a series with no trend lands inside the P1 band 18% of the time.
+  - **Caveat:** the transformer's slope on heat is 0.50, where r\* predicts 0.08. Report it with P1.
+- **PCA-Net (`PCANET_CHECK`, 2026-12-31):** its ridge penalty (1e-3) drove the weights to zero on step advection. It must pass a training check first: the loss falls, and the error is within about 10% of the baseline's own MLP at the same rank and D. Until then P2 is reported for DeepONet only. Even then it is no independent evidence for P2, because it agrees with the linear baseline by construction; DeepONet is the real test. The paper says so.
 - **Depth-block width:** one width per task and model: that model's w\* at the task's largest D (16,384; 9,000 for PDEBench, 900 for shallow water) after any width doubling, rounded up to the grid. If w\* is at 1,024, use 1,024 and flag it. The depth block launches once stage 1 and its doublings are done.
 
 ## Rules that never change without the user's explicit agreement
@@ -58,7 +64,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
    - The regressor is picked **once per task and D**, never per rank, on an inner 80/20 split. It is then refit on all D cases.
    - The candidates are `knn`, `ridge`, `ridge_prod` and `mlp` (`nwidth/svd.py`).
    - The argmin of e_proj is never used, because nested bases make it always the full rank.
-3. **Kept word for word:** `P2_RESTATED` (2026-12-23), `BASELINE_CHANGE` (2026-12-28), `TRAINING_LENGTH`, `P1_READING` and `DEPTH_WIDTH` (2026-12-28 and 2026-12-30) in `scripts/predict.py`.
+3. **Kept word for word:** `P2_RESTATED` (2026-12-23), `BASELINE_CHANGE` (2026-12-28), `TRAINING_LENGTH`, `P1_READING` and `DEPTH_WIDTH` (2026-12-28 and 2026-12-30), `W_STAR_READING` and `PCANET_CHECK` (2026-12-31) in `scripts/predict.py`.
 4. **Plan order:** the **minimum** plan runs first. Move to **core** only once P1, P2 and P5 look sound, and once the user has confirmed an 80 GB A100 and about 0.6 TB of free disk.
 5. **No silent fixes:** if a result looks wrong, report it with numbers before changing code, configs or the protocol.
 
@@ -87,6 +93,8 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **2026-12-30 (first server session, before stage 1), two GPU bugs fixed:**
   - **FNO inverse FFT:** on large inputs (batch × width × n above about 2^19) cuFFT does not ignore the imaginary part of the zero frequency, as the CPU does, and the layer output was 13–20% off. Widths up to 64 were evaluated wrongly, and widths from 128 were also trained that way, which made a false drop in error between 64 and 128. `fno._irfft` sets that part to zero; a test compares CPU and GPU.
   - **Resume:** `train.py` moved the random state to the GPU, and resuming crashed.
+- **2026-12-31 (supervisor, after stage 1 at 5,000 steps):** w\* is read by its definition everywhere, with the hinge values next to it; the depth widths and P7 follow it; PCA-Net's pass test is the baseline's MLP.
+- **2026-12-31 (stage 1):** 1,080 runs, none failed. The training-length check doubled 7 of 10 series (stage 1b); not FNO on step advection (4.2%) nor PCA-Net.
 
 **Laptop evidence for 2026-12-28 (`predictions/evidence_2026-12-28_laptop.json`):**
 
@@ -105,7 +113,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **Tests:** all 61 pass on the CPU and on an A100 (2 need a GPU).
 - **Server check run (2026-12-30, A100 80 GB, torch 2.11):** the data match the frozen checksums; bf16 and compile change the error by about 1% or less; the μP coordinate check is flat (output slope 0.04 for FNO, 0.07 for the transformer).
 - **Laptop (CPU only):** The smoke and `p2_laptop` sweeps ran with no failures. `scripts/analyse.py` was run end to end on fake stage-1 and stage-2 results (doublings, depth widths, saturating depth, P1, P7, P2).
-- **Predictions in force:** `predictions/predictions_2026-12-30_minimum_v2.json` (sha256 starts `91be6e326cf1`, made from commit `6611be3`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
+- **Predictions in force:** `predictions/predictions_2026-12-31_minimum.json` (sha256 starts `91be6e326cf1`, made from commit `6611be3`). r\*(D) and the data checksums are those of `predictions_2026-12-28_minimum.json` (sha256 `e0b6829e2f3e…`; data: heat1d `3261a05c326a…`, step_adv1d `a982ff5ae1b2…`).
 
 | Task | D = 64 | 256 | 1,024 | 4,096 | 16,384 | Slope of log r* (theory) |
 |---|---|---|---|---|---|---|
@@ -125,7 +133,7 @@ Context for Claude Code sessions on this repo, especially the GPU server. It is 
 - **Caveat on the check:** with 3 seeds, the 5% line is noisy. In fake data with 2% seed noise, a true 3% gain set off a doubling about one time in four. Report the improvement with the per-seed values when a check is near 5%.
 
 ## Open decisions (ask the user; do not settle them alone)
-1. **P7 reading details:** `analyse.py p7` measures the shift in grid steps between w\* rounded to the nearest grid width, and also gives log2 of the ratio of the fitted w\*. Agree which one decides before P7 is read.
+1. **P7:** settled on 2026-12-31: the shift is in grid steps between the two w\* read by the definition.
 2. **P5 and P6 details:** the definition of the depth gain G(D) and of "grows steadily" are not written in code yet. Agree them before the depth results are read.
 3. **Extra seeds:** 5 instead of 3, at the points that decide the results, once those are known.
 4. **GPU count:** 2–4 A100 80 GB. Use what the user has; ask if unsure.
@@ -144,7 +152,7 @@ git config user.email "$(git log -1 --format=%ae)"   # the GitHub no-reply addre
 
 **Check run, before anything long. Report the results to the user and wait for a go-ahead.**
 1. `python -m pytest -q`. It takes about 1 minute, and uses a GPU if one is visible.
-2. `python scripts/predict.py --verify predictions/predictions_2026-12-30_minimum_v2.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
+2. `python scripts/predict.py --verify predictions/predictions_2026-12-31_minimum.json`. It must print "same data" for both tasks. If it does not, stop and tell the user; never re-freeze predictions to make them match.
 3. **GPU smoke run:**
    ```bash
    python scripts/sweep.py configs/sweeps/smoke.yaml > $NW_ROOT/smoke.txt
@@ -170,7 +178,7 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
 ```
 - Run long jobs in their own tmux session, as above, not as a background job of the Claude session, so they survive it.
 - **Progress:** logs are in `$NW_ROOT/logs/stage1/` (one `worker<k>.log` per worker, plus `failed.txt`). Count finished runs with `find $NW_ROOT/runs/minimum -name DONE | wc -l`.
-- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-30_minimum_v2.json`, at any time.
+- **Interim results:** `python scripts/summarize.py minimum --predictions predictions/predictions_2026-12-31_minimum.json`, at any time.
 - **Restarts:** relaunching the same manifest skips finished runs and resumes killed ones from `ckpt.pt`. Rerun the commands in `failed.txt` only after finding the cause.
 
 **Stage 1b, the training-length check (once stage 1 is done):**
@@ -190,7 +198,7 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
 
 **Analysis (`scripts/analyse.py`; CSVs under `$NW_ROOT/sweeps/minimum/analysis/`):**
 - `plateaus minimum`: w\*(D) with its interval. Add `--axis depth` for the saturating depth (P6), and `--stage before` for the other stage.
-- `p1 minimum --predictions predictions/predictions_2026-12-30_minimum_v2.json`: P1 slope, band, interval and verdict.
+- `p1 minimum --predictions predictions/predictions_2026-12-31_minimum.json`: P1 slope, band, interval and verdict.
 - `p7 minimum`: the μP shift, after and before, with `matched_steps`.
 - **Not written yet:** P3 (training against validation error past w\*), P4 (effective rank), P5 (depth gain) and the figures. Agree them with the user.
 
@@ -202,7 +210,7 @@ tmux new -d -s runs "bash scripts/launch.sh $NW_ROOT/stage1.txt --gpus 0-1 --per
   - A grid can be a list of grids.
   - `task_model_overrides` sets one value per task and model.
   - `data.D: largest_from_task` gives the task's largest D.
-- **Hinge fit:** when only the smallest grid value is on the falling line, every break between the two smallest values fits equally well. The fit then returns the first one, just above the smallest value, which counts as the smallest edge. That is correct: there the plateau is not located.
+- **Hinge fit (reported only since 2026-12-31):** when only the smallest grid value is on the falling line, every break between the two smallest values fits equally well. The fit then returns the first one, just above the smallest value, which counts as the smallest edge. That is correct: there the plateau is not located.
   - A plateau that starts exactly at the second value (width 32) is flagged only when seed noise puts the width-32 error at or below the plateau level, about half the time. Expect D = 64 to drop out of the P1 fit now and then for that reason.
 - **Data** is cached in `$NW_ROOT/data/<task>_<hash of the task settings>.npz`. The generated tasks are rebuilt from `data_seed`, and `--verify` checks they match.
 - **No per-direction whitening:** input PCA features (`svd.input_features`) and PCA-Net share one scale for inputs and one for outputs. Whitening each direction blew up the nearly empty ones, and whitening each output mode stalled PCA-Net training.

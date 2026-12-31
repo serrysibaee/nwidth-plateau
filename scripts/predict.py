@@ -296,6 +296,55 @@ DEPTH_WIDTH = {
 }
 
 
+# Agreed with the supervisor on 2026-12-31, AFTER the 5,000-step runs of stage 1 had been seen.
+W_STAR_READING = {
+    "agreed_on": "2026-12-31",
+    "made_after_seeing_results": True,
+    "rule": ("w*(D) is read by the proposal's definition: the smallest width whose validation error is within "
+             "seed noise of the best width at that D. In code (nwidth.diagnostics.plateau_by_noise, in the repo "
+             "since before stage 1): the seed-mean error is at most the best width's seed-mean error plus one "
+             "standard deviation of the best width's error over the seeds."),
+    "used_for": ("Every reading of a plateau: w*(D) and the slope in P1, both curves (muP and standard) in P7, the "
+                 "saturating depth in P5 and P6, and the depth-block width (w* at the largest D). It replaces the "
+                 "hinge fit in P1_READING, DEPTH_WIDTH and TRAINING_LENGTH; their other parts stand (edges left out "
+                 "of the slope fit, the pass band, the bootstrap, 'after' and 'before')."),
+    "why": ("The hinge fit was a way to estimate w*. It assumes that the error stays flat past w*, but at small D it "
+            "rises again with width: for FNO on step advection at D = 256 the best width is 32 and the error at "
+            "width 1,024 is about 50x higher, and the hinge fit gives w* = 704."),
+    "reporting": "The hinge-fit values are reported next to the new ones everywhere (the hinge columns of analyse.py).",
+    "values_when_changed": {
+        "runs": "stage 1, 5,000 steps ('before'); stage 1b was still running",
+        "P1_slope_step_adv1d": {
+            "fno": {"new": 0.55, "new_interval_90": [0.05, 0.70], "new_verdict": "holds",
+                    "hinge": -0.42, "hinge_verdict": "fails"},
+            "transformer": {"new": 0.45, "new_interval_90": [0.20, 0.50], "new_verdict": "holds",
+                            "hinge": 0.09, "hinge_verdict": "fails"}},
+        "P1_slope_heat1d_reported_only": {
+            "fno": {"new": 0.25, "hinge": 0.07}, "transformer": {"new": 0.50, "hinge": 0.09},
+            "note": "r* predicts 0.08 on heat; the transformer's w* grows about as fast there as on step advection"},
+        "depth_block_width": {
+            "step_adv1d fno": {"new": 512, "hinge": 128, "note": "final: this series is not doubled"},
+            "step_adv1d transformer": {"new": 256, "hinge": 128, "note": "read again after its doubling"},
+            "heat1d fno": {"new": 128, "hinge": 64, "note": "read again after its doubling"},
+            "heat1d transformer": {"new": 512, "hinge": 128, "note": "read again after its doubling"}},
+    },
+}
+
+PCANET_CHECK = {
+    "agreed_on": "2026-12-31",
+    "made_after_seeing_results": True,
+    "problem": ("PCA-Net did not train on step_adv1d at most widths (loss stuck at 1, validation error 0.498): the "
+                "ridge penalty of 1e-3 on the weights, chosen on 2026-12-23, drove all weights to zero. It also "
+                "held the error on heat1d at about 0.011."),
+    "pass_test": ("PCA-Net trains correctly if its training loss falls and its validation error is within about 10% "
+                  "of the baseline's own MLP regressor at the same rank and D."),
+    "until_it_passes": "P2 is reported for DeepONet only.",
+    "role_in_P2": ("Matching the baseline is a check that training works. Once PCA-Net matches it, it agrees with the "
+                   "linear baseline by construction, so it adds no independent evidence for P2. The real test of P2 "
+                   "is DeepONet, which learns its own basis. The paper says so."),
+}
+
+
 def build_predictions(results: dict) -> dict:
     smooth = [t for t, r in results.items() if r["expected_decay"] in SMOOTH]
     transport = [t for t, r in results.items() if r["expected_decay"] not in SMOOTH]
@@ -309,6 +358,7 @@ def build_predictions(results: dict) -> dict:
                             for t, r in results.items()},
                "tested_models": ["fno", "transformer"],
                "reading": P1_READING,
+               "w_star": "read by W_STAR_READING (2026-12-31), not by the hinge fit named in reading",
                "fails_if": ("w*(D) is the same at every D on step advection, or the fitted slope of log w* "
                             "against log D is outside pass_band: half to twice slope_from_data (see reading)")},
         "P2": {**P2_RESTATED,
@@ -389,8 +439,8 @@ def main(argv=None) -> Path:
             "prod_powers": list(PROD_POWERS), "rmax": args.rmax, "mlp_steps": args.mlp_steps,
             "baseline_change": {**BASELINE_CHANGE, "evidence_file": args.evidence and Path(args.evidence).name,
                                 "evidence": evidence},
-            "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH,
-            "tasks": results, "predictions": build_predictions(results)}
+            "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH, "w_star_reading": W_STAR_READING,
+            "pcanet_check": PCANET_CHECK, "tasks": results, "predictions": build_predictions(results)}
     seal(body)
     out.write_text(json.dumps(body, indent=1), encoding="utf-8")
     print(f"wrote {out}")
@@ -426,8 +476,8 @@ def from_frozen(path) -> dict:
     body = {"created": datetime.now(timezone.utc).isoformat(timespec="seconds"), "git_commit": git_commit(),
             "results_from": {"file": Path(path).name, "sha256": old["sha256"], "created": old["created"]},
             **{k: old[k] for k in keep},
-            "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH,
-            "predictions": build_predictions(old["tasks"])}
+            "training_length": TRAINING_LENGTH, "depth_width": DEPTH_WIDTH, "w_star_reading": W_STAR_READING,
+            "pcanet_check": PCANET_CHECK, "predictions": build_predictions(old["tasks"])}
     return seal(body)
 
 

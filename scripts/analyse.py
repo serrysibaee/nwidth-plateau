@@ -1,6 +1,8 @@
 #!/usr/bin/env python
-"""Read a sweep by the rules frozen in predictions_2026-12-30_minimum_v2.json (TRAINING_LENGTH,
-P1_READING, DEPTH_WIDTH in scripts/predict.py). The functions are in nwidth/analysis.py.
+"""Read a sweep by the rules in predictions_2026-12-31_minimum.json. The functions are in
+nwidth/analysis.py, the rules in scripts/predict.py (TRAINING_LENGTH, P1_READING, DEPTH_WIDTH,
+W_STAR_READING): w* is the smallest width within seed noise of the best; the hinge fit it
+replaced on 2026-12-31 is printed next to it.
 
     python scripts/analyse.py steps-check minimum            # the training-length check
     python scripts/analyse.py steps-check minimum --write    # ... and add the doubled blocks to the YAML
@@ -113,8 +115,8 @@ def cmd_steps_check(args, rows):
 def cmd_plateaus(args, rows):
     out = analysis.plateaus(analysis.stage(rows, args.stage, args.axis), args.axis)
     fixed = "depth" if args.axis == "width" else "width"
-    cols = ["task", "model", "param", fixed, "D", "steps", "n_seeds", "w_star", "w_lo", "w_hi", "w_star_grid",
-            "w_noise", "edge"]
+    cols = ["task", "model", "param", fixed, "D", "steps", "n_seeds", "best", "w_star", "w_lo", "w_hi", "edge",
+            "w_hinge", "hinge_lo", "hinge_hi", "hinge_edge"]
     print(f"{'plateau width w*(D)' if args.axis == 'width' else 'saturating depth'} ({args.stage}; "
           f"interval {int(100 * analysis.LEVEL)}%):")
     print_table(out, cols)
@@ -123,7 +125,7 @@ def cmd_plateaus(args, rows):
 
 def cmd_p7(args, rows):
     cols = ["stage", "task", "model", "D", "w_star_sp", "w_star_mup", "edge_sp", "edge_mup", "shift_width_steps",
-            "shift_log2", "steps_sp", "steps_mup", "matched_steps", "reading"]
+            "hinge_shift", "steps_sp", "steps_mup", "matched_steps", "reading"]
     out = [{"stage": s, **r} for s in ("after", "before")
            for r in analysis.p7_table(analysis.stage(rows, s, "width"), _lr0())]
     print("P7, the plateau shift under muP ('after' is the verdict stage; 'before' has matched step counts):")
@@ -139,7 +141,8 @@ def cmd_p1(args, rows):
         raise SystemExit(f"{args.predictions} predates P1_READING (2026-12-28): use a later predictions file")
     out = analysis.p1_table(analysis.stage(rows, args.stage, "width"), pred, _lr0())
     cols = ["task", "model", "depth", "slope", "slope_lo", "slope_hi", "band_lo", "band_hi", "r_star_slope",
-            "theory_slope", "D_used", "D_at_edge", "w_star_by_D", "verdict"]
+            "theory_slope", "D_used", "D_at_edge", "w_star_by_D", "verdict", "hinge_slope", "hinge_by_D",
+            "hinge_verdict"]
     print(f"P1 ({args.stage}; interval {int(100 * analysis.LEVEL)}%, seeds resampled at each width and D):")
     print_table(out, cols)
     write_csv(_out(args.sweep, f"p1_{args.stage}.csv"), out, cols)
@@ -155,7 +158,7 @@ def cmd_depth_width(args, rows):
         cfg = component("tasks", task_spec(sweep, depth, t))
         tasks[t] = _values("data.D", "largest_from_task", cfg)[0]
     out = analysis.depth_widths(rows, tasks, depth["models"], _lr0())
-    cols = ["task", "model", "D", "n_seeds", "w_star", "w_lo", "w_hi", "w_noise", "width", "note"]
+    cols = ["task", "model", "D", "n_seeds", "w_star", "w_lo", "w_hi", "width", "w_hinge", "width_hinge", "note"]
     print_table([{c: r.get(c, "") for c in cols} for r in out], cols)
     write_csv(_out(args.sweep, "depth_width.csv"), out, cols)
     if all("width" in r for r in out):
